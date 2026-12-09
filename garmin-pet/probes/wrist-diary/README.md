@@ -1,7 +1,7 @@
 # Friend (formerly Wrist Diary)
 
-> **For the home PC: 0.11.0 needs a build, with 0.10.1 under it.** Both are written on a
-> machine with no SDK. 0.11.0 puts the time of day at the top of the home and walk screens and
+> **For the home PC: 0.11.1 needs a build, with 0.11.0 and 0.10.1 under it.** All three are
+> written on a machine with no SDK (0.11.1 only changes four strings and a font list). 0.11.0 puts the time of day at the top of the home and walk screens and
 > shows distances in miles on a watch set to miles (see Versions). Unproven on a compiler:
 > `Float.format("%.2f")` on `Number / Float`, `DeviceSettings.distanceUnits == System.UNIT_STATUTE`
 > and `is24Hour` (`clockText`, `isStatute`, `walkDistanceText`, `kmText`, `trailGoalShown`).
@@ -44,7 +44,7 @@ installing it replaces that prototype instead of adding another app slot.
 
 ## Versions
 
-Friend uses `major.minor.patch` versions. The current version is `0.11.0`, shown beside `FRIEND`
+Friend uses `major.minor.patch` versions. The current version is `0.11.1`, shown beside `FRIEND`
 at the top of the DEBUG DATA card (Up once from home) and included in every export marker. The earlier unlabelled first
 dogfood build is treated as `0.1.0`. A `0.3.1` export may appear in old logs: it was a local
 build that never reached git, and `0.4.0` was built on `0.3.0` instead. Increase the patch number for fixes, minor for compatible
@@ -77,6 +77,14 @@ and changes nothing stored. The DEBUG DATA card still works for an export mid-se
 closed can show whether the close followed a hide that never got its show back. The 2026-10-31
 [field log](../../field-logs/2026-10-31_friend-export.md) counted 3 hides in each such session and
 could say no more. No stored data or export format change.
+
+**0.11.1 -- Cropped words (unbuilt):** three lines ran off the round screen: `START walk
+BACK cancel` on the ready-to-walk screen (now `START go`; Back still cancels), `BACK keep
+walking` under a stray-press `END WALK?` (now `BACK resume`, as on the ordinary one) and the
+title `IT'S HATCHING!` (now `HATCHING!`). The walk result's trail line can also fall back to
+the smallest font. `python scripts/friend_preview.py` now lists every line no font could fit
+as `[cropped]` and fails when there is one; it measures with the mock's stand-in font, so a
+line within a few px of the edge can still differ on the watch.
 
 **0.11.0 -- The time, and miles (unbuilt):** the home screen and the walk screen now lead
 with the time of day, where `FRIEND 0.10.1` and `FRIEND WALK` were, in the watch's own 12 or 24

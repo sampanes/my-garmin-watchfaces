@@ -32,6 +32,7 @@ FONT_PX = {FONT_XTINY: 26, FONT_TINY: 31, FONT_SMALL: 35, FONT_MEDIUM: 41,
            FONT_LARGE: 48, FONT_NUMBER_MILD: 58}
 JUST_CENTER, JUST_LEFT, JUST_RIGHT = 1, 2, 0
 ARC_CCW = 0
+OVERFLOWS = []    # lines no font could fit, as (text, y, width, room)
 
 WHITE = 0xFFFFFF
 LT_GRAY = 0xAAAAAA
@@ -1213,7 +1214,7 @@ class WalkStub:
 
 
 class FriendView:
-    APP_VERSION = "0.11.0"
+    APP_VERSION = "0.11.1"
 
     def __init__(self, **kw):
         self.mArt = FriendArt()
@@ -1340,6 +1341,9 @@ class FriendView:
             if dc.getTextWidthInPixels(text, font) <= self.chordWidth(
                     dc, y, dc.getFontHeight(font)):
                 return font
+        # No font fits: the watch draws the smallest anyway and the bezel crops it.
+        OVERFLOWS.append((text, y, dc.getTextWidthInPixels(text, fonts[-1]),
+                          self.chordWidth(dc, y, dc.getFontHeight(fonts[-1]))))
         return fonts[-1]
 
     def drawCenteredLine(self, dc, x, y, text, color, fonts):
@@ -1770,7 +1774,7 @@ class FriendView:
         hatching = (self.mScreen == SCREEN_HATCHING)
         title = "AN EGG!"
         if hatching:
-            title = "IT'S HATCHING!"
+            title = "HATCHING!"
         elif self.mRepick:
             title = "NEW LOOK"
         crack = 0
@@ -1895,7 +1899,7 @@ class FriendView:
                               self.walkDistanceText() + "   HR " + hr, LT_GRAY,
                               [FONT_SMALL, FONT_TINY, FONT_XTINY])
         self.drawCenteredLine(dc, centerX, div(height * 89, 100),
-                              "START finish" if recording else "START walk   BACK cancel",
+                              "START finish" if recording else "START go",
                               LT_GRAY, [FONT_XTINY])
         self.drawStartHint(dc)
 
@@ -1915,7 +1919,7 @@ class FriendView:
                               "START drop it" if tooShort else "START save", C_MINT,
                               [FONT_SMALL, FONT_TINY])
         self.drawCenteredLine(dc, centerX, div(height * 90, 100),
-                              "BACK keep walking" if tooShort else "BACK resume",
+                              "BACK resume",
                               LT_GRAY, [FONT_XTINY])
         self.drawStartHint(dc)
 
@@ -1946,7 +1950,7 @@ class FriendView:
                               self.walkElapsedText() + "   " + self.walkDistanceText(), WHITE,
                               [FONT_SMALL, FONT_TINY])
         self.drawCenteredLine(dc, centerX, div(height * 78, 100), detail, LT_GRAY,
-                              [FONT_SMALL, FONT_TINY])
+                              [FONT_SMALL, FONT_TINY, FONT_XTINY])
         self.drawCenteredLine(dc, centerX, div(height * 90, 100), "START home", LT_GRAY,
                               [FONT_XTINY])
         self.drawStartHint(dc)
@@ -2344,6 +2348,10 @@ def main():
     if args.check:
         raise SystemExit(check(repo))
     write_sheets(args.out)
+    for text, y, width, room in sorted(set(OVERFLOWS)):
+        print("[cropped] %r at y=%d: %d px wide, %d px of screen" % (text, y, width, room))
+    if OVERFLOWS:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

@@ -13,7 +13,7 @@ using Toybox.WatchUi;
 // The first dogfood build deliberately keeps the old Wrist Diary application UUID.
 // Installing it updates that app slot instead of leaving a third prototype on the watch.
 class WristDiaryView extends WatchUi.View {
-    const APP_VERSION = "0.11.0";
+    const APP_VERSION = "0.11.1";
     const SCHEMA = 3;           // On-watch storage layout.
     const EXPORT_FORMAT = 6;    // Log export layout; friend-export.ps1 holds the columns.
     const LIVE_INTERVAL_SECONDS = 20;
@@ -333,7 +333,7 @@ class WristDiaryView extends WatchUi.View {
                          walkDistanceText() + "   HR " + hr, Graphics.COLOR_LT_GRAY,
                          [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY]);
         drawCenteredLine(dc, centerX, height * 89 / 100,
-                         recording ? "START finish" : "START walk   BACK cancel",
+                         recording ? "START finish" : "START go",
                          Graphics.COLOR_LT_GRAY, [Graphics.FONT_XTINY]);
         drawStartHint(dc);
     }
@@ -355,7 +355,7 @@ class WristDiaryView extends WatchUi.View {
                          tooShort ? "START drop it" : "START save", C_MINT,
                          [Graphics.FONT_SMALL, Graphics.FONT_TINY]);
         drawCenteredLine(dc, centerX, height * 90 / 100,
-                         tooShort ? "BACK keep walking" : "BACK resume",
+                         "BACK resume",
                          Graphics.COLOR_LT_GRAY, [Graphics.FONT_XTINY]);
         drawStartHint(dc);
     }
@@ -387,8 +387,8 @@ class WristDiaryView extends WatchUi.View {
         drawCenteredLine(dc, centerX, height * 66 / 100,
                          walkElapsedText() + "   " + walkDistanceText(), Graphics.COLOR_WHITE,
                          [Graphics.FONT_SMALL, Graphics.FONT_TINY]);
-        drawCenteredLine(dc, centerX, height * 78 / 100, detail,
-                         Graphics.COLOR_LT_GRAY, [Graphics.FONT_SMALL, Graphics.FONT_TINY]);
+        drawCenteredLine(dc, centerX, height * 78 / 100, detail, Graphics.COLOR_LT_GRAY,
+                         [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY]);
         drawCenteredLine(dc, centerX, height * 90 / 100, "START home", Graphics.COLOR_LT_GRAY,
                          [Graphics.FONT_XTINY]);
         drawStartHint(dc);
@@ -1993,7 +1993,7 @@ class WristDiaryView extends WatchUi.View {
         var hatching = (mScreen == SCREEN_HATCHING);
         var title = "AN EGG!";
         if (hatching) {
-            title = "IT'S HATCHING!";
+            title = "HATCHING!";
         } else if (mRepick) {
             title = "NEW LOOK";
         }
