@@ -125,7 +125,7 @@ class FriendVoice {
              ["Still here.", "Tap me. Or don't."],
              ["No rush.", "I'm here."]],
             // 18 evolution ready
-            [["I feel different...", "Something's coming."]],
+            [["I feel different...", "DOWN x2 to evolve"]],
             // 19 hatched
             [["I heard it all."]],
             // 20 woken by a tap

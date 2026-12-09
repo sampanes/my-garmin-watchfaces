@@ -1213,7 +1213,7 @@ class WalkStub:
 
 
 class FriendView:
-    APP_VERSION = "0.10.0"
+    APP_VERSION = "0.10.1"
 
     def __init__(self, **kw):
         self.mArt = FriendArt()
@@ -1236,6 +1236,7 @@ class FriendView:
         self.mRepick = False
         self.mHatchFrame = 0
         self.mRewardExit = True
+        self.mOffersEvolve = False      # the view's rewardOffersEvolve()
         self.mExported = False
         self.hour = 14
         self.clock = 0
@@ -1423,7 +1424,7 @@ class FriendView:
         if hatch:
             return str(self.mPet.memories()) + " memories"
         if self.mEvoReady:
-            return "ready to evolve!"
+            return "START evolve" if self.mOffersEvolve else "ready to evolve!"
         minutes = div(self.mPet.owedSeconds() + 30, 60)
         if minutes < 1:
             minutes = 1
@@ -1729,8 +1730,9 @@ class FriendView:
         self.drawCenteredLine(dc, centerX, div(height * 75, 100),
                               "new: " + self.unlockWords(self.mBand), C_GOLD,
                               [FONT_TINY, FONT_XTINY])
-        self.drawCenteredLine(dc, centerX, div(height * 86, 100), "START ok", DK_GRAY,
-                              [FONT_XTINY])
+        self.drawCenteredLine(dc, centerX, div(height * 86, 100),
+                              "START evolve" if self.mOffersEvolve else "START ok",
+                              DK_GRAY, [FONT_XTINY])
         self.drawStartHint(dc)
 
     def drawEggScreen(self, dc):
@@ -2057,6 +2059,10 @@ def write_sheets(out):
             mScreen=SCREEN_REWARD, mRewardExit=False, mFrame=4, rewardLine="Not bad.",
             mPet=PetStub(xp_=409, owed_points=37, owed_flames=2))),
         ("grew up", render(mScreen=SCREEN_GREW, mMood=92, mFrame=3)),
+        ("Back, and ready to evolve", render(
+            mScreen=SCREEN_REWARD, mFrame=3, rewardLine="Not bad.", mEvoReady=True,
+            mOffersEvolve=True,
+            mPet=PetStub(xp_=940, owed_points=53, owed_flames=2, owed_seconds=1767))),
         ("hatch: it remembers", render(
             mScreen=SCREEN_REWARD, mFrame=3,
             mPet=PetStub(owed_points=372, owed_flames=0))),

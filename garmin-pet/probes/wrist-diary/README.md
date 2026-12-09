@@ -1,7 +1,14 @@
 # Friend (formerly Wrist Diary)
 
-> **For the home PC: 0.10.0 has never been compiled, and neither were 0.9.0 and 0.8.0 under it.**
-> All three were written on a machine with no SDK. Run `scripts/home-verify.ps1` (or `scripts/build-friend.ps1`)
+> **For the home PC: 0.10.1 needs a build.** It is 0.10.0 plus one fix, written on a machine
+> with no SDK: the card Friend leaves through said `ready to evolve!` and every button on it
+> left. START there now opens the evolution choice (see 0.10.1 under Versions). New and
+> uncompiled: `rewardOffersEvolve`, `beginEvolveFromReward`, `leaveEvolve` and `rearmExitTimer`
+> in `WristDiaryView.mc` (a stopped one-shot `Timer` started again is the unproven call).
+>
+> **0.10.0 runs on the watch** (its 2026-12-07 export, read 2026-12-09, says so), but what the
+> compiler and the first look said about it never came back to this repo, so the notes below
+> stand as they were written before that build. Run `scripts/home-verify.ps1` (or `scripts/build-friend.ps1`)
 > and expect compiler errors in the pet files (`FriendPet.mc`, `FriendArt.mc`, `FriendVoice.mc`,
 > and 0.9.0's `FriendSprites.mc` and generated `FriendSpriteTable.mc`) and the pet section at the
 > end of `WristDiaryView.mc`; the sensing code above it is unchanged from 0.7.1. Then compare the
@@ -33,7 +40,7 @@ installing it replaces that prototype instead of adding another app slot.
 
 ## Versions
 
-Friend uses `major.minor.patch` versions. The current version is `0.10.0`, shown beside `FRIEND`
+Friend uses `major.minor.patch` versions. The current version is `0.10.1`, shown beside `FRIEND`
 at the top of the watch screen and included in every export marker. The earlier unlabelled first
 dogfood build is treated as `0.1.0`. A `0.3.1` export may appear in old logs: it was a local
 build that never reached git, and `0.4.0` was built on `0.3.0` instead. Increase the patch number for fixes, minor for compatible
@@ -67,7 +74,18 @@ closed can show whether the close followed a hide that never got its show back. 
 [field log](../../field-logs/2026-10-31_friend-export.md) counted 3 hides in each such session and
 could say no more. No stored data or export format change.
 
-**0.10.0 -- Faces (unbuilt):** the friend's face is its own layer. The plain face each pose was
+**0.10.1 -- Evolving from the card that says so (unbuilt):** from wearing 0.10.0 with enough
+XP banked: the reward card after Back said `ready to evolve!`, START and Back both left Friend
+and Up/Down did nothing, and the home screen only said `I feel different...`. The choice was
+on the GROWING card alone (Down twice from home). Now that card says `START evolve` and START
+opens `WHO WILL I BE?`; Back still leaves, Back from the choice returns to the card, and the
+`GREW UP!` card after choosing leaves on a press or after 20 seconds. If the session also
+gained a band, its `GREW UP!` card comes first and offers the same START. The reward seen at
+the next open is unchanged (START there is one press from starting a walk, and this choice is
+permanent), and the home line now alternates with `DOWN x2 to evolve`. No change to the pet's
+rules or its save.
+
+**0.10.0 -- Faces:** the friend's face is its own layer. The plain face each pose was
 painted with is taken off in the bake, and one sheet of twelve faces is fitted to every
 character. So the mood shows on the face (misty, fair, sunny, radiant), it blinks, it grits its
 teeth while working, and it sleeps with its eyes closed. See "Art slots" below. No change to the
@@ -98,6 +116,7 @@ already senses now feed a pet that grows, following
 - **Bands change the pet:** Hatchling (in its shell), Sprout (a leaf, the flex emote), Trainee
   (a headband, the spin emote), then the first **evolution** at 660 XP: the GROWING card offers
   it, Up/Down previews three forms (sleek, round, wild) and a second START makes it permanent.
+  Since 0.10.1 the reward card after Back offers it too.
   Later bands add flames, a cape and an aura. The pet waits one band below an evolution until
   the wearer chooses.
 - **Mood is weather**, drawn in the sky and on the face (misty, fair, sunny, radiant). It drifts

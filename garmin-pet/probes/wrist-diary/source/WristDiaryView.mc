@@ -13,7 +13,7 @@ using Toybox.WatchUi;
 // The first dogfood build deliberately keeps the old Wrist Diary application UUID.
 // Installing it updates that app slot instead of leaving a third prototype on the watch.
 class WristDiaryView extends WatchUi.View {
-    const APP_VERSION = "0.10.0";
+    const APP_VERSION = "0.10.1";
     const SCHEMA = 3;           // On-watch storage layout.
     const EXPORT_FORMAT = 6;    // Log export layout; friend-export.ps1 holds the columns.
     const LIVE_INTERVAL_SECONDS = 20;
@@ -182,6 +182,7 @@ class WristDiaryView extends WatchUi.View {
     var mRepick as Lang.Boolean = false;
     var mHatchFrame as Lang.Number = 0;
     var mRewardExit as Lang.Boolean = false;    // The reward card is the last stop before leaving.
+    var mEvolveFromReward as Lang.Boolean = false;  // The evolution choice was opened from that card.
     var mRecap as Lang.Boolean = false;         // The reward card is last session's, shown at open.
     var mRecapUntil as Lang.Number = 10;
 
@@ -569,9 +570,14 @@ class WristDiaryView extends WatchUi.View {
         } else if (mScreen == SCREEN_EMBLEM) {
             commitHatch();
         } else if (mScreen == SCREEN_REWARD || mScreen == SCREEN_GREW) {
-            leave = advanceReward();
+            if (rewardOffersEvolve()) {
+                beginEvolveFromReward();
+            } else {
+                leave = advanceReward();
+            }
         } else if (mScreen == SCREEN_GROWTH) {
             if (mEvoReady) {
+                mEvolveFromReward = false;
                 mPickForm = FriendLook.FORM_ROUND;
                 mScreen = SCREEN_EVOLVE;
             }
@@ -605,7 +611,7 @@ class WristDiaryView extends WatchUi.View {
         } else if (mScreen == SCREEN_EMBLEM) {
             mScreen = SCREEN_VOICE;
         } else if (mScreen == SCREEN_EVOLVE) {
-            mScreen = SCREEN_GROWTH;
+            leaveEvolve();
         } else if (mScreen == SCREEN_EVOLVE_CONFIRM) {
             mScreen = SCREEN_EVOLVE;
         } else if (mScreen == SCREEN_END_WALK) {
@@ -1842,7 +1848,7 @@ class WristDiaryView extends WatchUi.View {
 
     function rewardDetail(hatch as Lang.Boolean) as Lang.String {
         if (hatch) { return "" + mPet.memories() + " memories"; }
-        if (mEvoReady) { return "ready to evolve!"; }
+        if (mEvoReady) { return rewardOffersEvolve() ? "START evolve" : "ready to evolve!"; }
         var minutes = (mPet.owedSeconds() + 30) / 60;
         if (minutes < 1) { minutes = 1; }
         var text = "" + minutes + " min";
@@ -1865,9 +1871,50 @@ class WristDiaryView extends WatchUi.View {
                          [Graphics.FONT_LARGE, Graphics.FONT_MEDIUM, Graphics.FONT_SMALL]);
         drawCenteredLine(dc, centerX, height * 75 / 100, "new: " + unlockWords(mBand), C_GOLD,
                          [Graphics.FONT_TINY, Graphics.FONT_XTINY]);
-        drawCenteredLine(dc, centerX, height * 86 / 100, "START ok", Graphics.COLOR_DK_GRAY,
-                         [Graphics.FONT_XTINY]);
+        drawCenteredLine(dc, centerX, height * 86 / 100,
+                         rewardOffersEvolve() ? "START evolve" : "START ok",
+                         Graphics.COLOR_DK_GRAY, [Graphics.FONT_XTINY]);
         drawStartHint(dc);
+    }
+
+    // On the card Friend leaves through, START opens the evolution choice when
+    // one is ready, after any GREW UP card has had its turn; Back still leaves.
+    // (0.10.0 said "ready to evolve!" on that card and every button left; the
+    // choice was only on the GROWING card.) Not on the recap at open: START,
+    // START there is how a walk gets started, and this choice is permanent.
+    function rewardOffersEvolve() as Lang.Boolean {
+        if (!mRewardExit || !mEvoReady) { return false; }
+        if (mScreen == SCREEN_GREW) { return true; }
+        return mScreen == SCREEN_REWARD && mPet.band() <= mPet.owedBand();
+    }
+
+    function beginEvolveFromReward() as Void {
+        var timer = mExitTimer;
+        if (timer != null) { timer.stop(); }
+        mEvolveFromReward = true;
+        mPickForm = FriendLook.FORM_ROUND;
+        mScreen = SCREEN_EVOLVE;
+    }
+
+    // Out of the evolution choice without choosing: back to the card it was
+    // opened from.
+    function leaveEvolve() as Void {
+        if (mEvolveFromReward) {
+            mEvolveFromReward = false;
+            mScreen = SCREEN_REWARD;
+            rearmExitTimer();
+        } else {
+            mScreen = SCREEN_GROWTH;
+        }
+    }
+
+    // The leaving card gets its 20 seconds again.
+    function rearmExitTimer() as Void {
+        var timer = mExitTimer;
+        if (mRewardExit && timer != null) {
+            timer.stop();
+            timer.start(method(:onRewardTimeout), REWARD_LINGER_MS, false);
+        }
     }
 
     // START or Back on the reward card. True means leave the app.
@@ -2043,10 +2090,12 @@ class WristDiaryView extends WatchUi.View {
 
     function commitEvolve() as Void {
         if (mPet.evolve(Time.now().value(), mPickForm)) {
+            mEvolveFromReward = false;
             refreshPet();
             mScreen = SCREEN_GREW;
+            rearmExitTimer();
         } else {
-            mScreen = SCREEN_GROWTH;
+            leaveEvolve();
         }
     }
 
