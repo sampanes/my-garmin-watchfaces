@@ -1,5 +1,6 @@
 using Toybox.ActivityMonitor;
 using Toybox.Application;
+using Toybox.Attention;
 using Toybox.Graphics;
 using Toybox.Lang;
 using Toybox.Math;
@@ -13,7 +14,7 @@ using Toybox.WatchUi;
 // The first dogfood build deliberately keeps the old Wrist Diary application UUID.
 // Installing it updates that app slot instead of leaving a third prototype on the watch.
 class WristDiaryView extends WatchUi.View {
-    const APP_VERSION = "0.11.1";
+    const APP_VERSION = "0.12.0";
     const SCHEMA = 3;           // On-watch storage layout.
     const EXPORT_FORMAT = 6;    // Log export layout; friend-export.ps1 holds the columns.
     const LIVE_INTERVAL_SECONDS = 20;
@@ -56,6 +57,23 @@ class WristDiaryView extends WatchUi.View {
     const SCREEN_EVOLVE = 13;
     const SCREEN_EVOLVE_CONFIRM = 14;
     const SCREEN_EMBLEM = 15;
+    const SCREEN_WALK_OFFER = 16;
+
+    // "Walking?" (0.12.0). Steps are read with every 20-second live record. A
+    // bucket with WALK_BUCKET_STEPS or more is walking; a run of them survives
+    // two quiet buckets (a crossing) and ends at the third. Once a run is
+    // WALK_OFFER_BUCKETS old and has averaged WALK_OFFER_PACE steps a bucket
+    // (about 70 a minute), Friend asks once. Tuned on the 2026-12-07 walk
+    // (30 to 37 steps a bucket) and the stop-and-go one of 2026-11-10.
+    const WALK_BUCKET_STEPS = 15;
+    const WALK_QUIET_BUCKETS = 3;
+    const WALK_OFFER_BUCKETS = 6;
+    const WALK_OFFER_PACE = 23;
+    const WALK_OFFER_SECONDS = 60;      // The card steps aside after this.
+    const WALK_BACKFILL_MAX = 20000;    // Meters; more than this is not one walk.
+    const OFFER_NONE = 0;
+    const OFFER_SHOWN = 1;
+    const OFFER_DONE = 2;               // Asked, answered or a walk was started: not again.
 
     const ANIM_MS = 200;            // Five frames a second while the screen shows.
     const REWARD_LINGER_MS = 20000; // The exit reward card closes itself after this.
@@ -117,6 +135,21 @@ class WristDiaryView extends WatchUi.View {
     var mPreviousZ as Lang.Number?;
 
     var mSteps as Lang.Number = -1;
+    var mDayDistance as Lang.Number = -1;   // The watch's all-day distance, cm.
+    var mStepsLast as Lang.Number = -1;     // Both as of the previous live record.
+    var mDistanceLast as Lang.Number = -1;
+    var mRunBuckets as Lang.Number = 0;     // Age of the walking run; 0 = not walking.
+    var mRunQuiet as Lang.Number = 0;
+    var mRunSteps0 as Lang.Number = 0;      // Steps, distance and second it began at.
+    var mRunDistance0 as Lang.Number = -1;
+    var mRunStart as Lang.Number = 0;
+    var mWalkOffer as Lang.Number = 0;      // OFFER_*
+    var mOfferUntil as Lang.Number = 0;
+    var mOfferStart as Lang.Number = 0;     // The run the card is about.
+    var mOfferDistance0 as Lang.Number = -1;
+    var mWalkBackfill as Lang.Number = 0;       // Meters walked before the yes, for the trail.
+    var mWalkBackfillSeconds as Lang.Number = 0;
+    var mWalkBackfillShown as Lang.Number = 0;  // The same, kept for the result card.
     var mStress as Lang.Number = -1;
     var mBodyBattery as Lang.Number = -1;
     var mStartSteps as Lang.Number = -1;
@@ -249,6 +282,8 @@ class WristDiaryView extends WatchUi.View {
 
         if (mScreen == SCREEN_WALK) {
             drawWalkScreen(dc);
+        } else if (mScreen == SCREEN_WALK_OFFER) {
+            drawWalkOffer(dc);
         } else if (mScreen == SCREEN_END_WALK) {
             drawEndWalkScreen(dc);
         } else if (mScreen == SCREEN_WALK_RESULT) {
@@ -338,6 +373,26 @@ class WristDiaryView extends WatchUi.View {
         drawStartHint(dc);
     }
 
+    // "You look like you are walking": asked once, while Friend is open.
+    function drawWalkOffer(dc as Graphics.Dc) as Void {
+        var height = dc.getHeight();
+        var centerX = dc.getWidth() / 2;
+        var minutes = (mElapsed - mOfferStart + 30) / 60;
+        if (minutes < 1) { minutes = 1; }
+        drawCenteredLine(dc, centerX, height * 10 / 100, clockText(), Graphics.COLOR_WHITE,
+                         [Graphics.FONT_SMALL, Graphics.FONT_TINY]);
+        drawPet(dc, centerX, height * 40 / 100, 55, FriendLook.FACE_SUNNY, FriendLook.POSE_RUN);
+        drawCenteredLine(dc, centerX, height * 50 / 100, "WALKING?", C_GOLD,
+                         [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL]);
+        drawCenteredLine(dc, centerX, height * 62 / 100, "I saw " + minutes + " min so far.",
+                         Graphics.COLOR_LT_GRAY, [Graphics.FONT_TINY, Graphics.FONT_XTINY]);
+        drawCenteredLine(dc, centerX, height * 74 / 100, "START record it", C_MINT,
+                         [Graphics.FONT_SMALL, Graphics.FONT_TINY]);
+        drawCenteredLine(dc, centerX, height * 86 / 100, "BACK not now",
+                         Graphics.COLOR_LT_GRAY, [Graphics.FONT_XTINY]);
+        drawStartHint(dc);
+    }
+
     function drawEndWalkScreen(dc as Graphics.Dc) as Void {
         var height = dc.getHeight();
         var centerX = dc.getWidth() / 2;
@@ -375,6 +430,11 @@ class WristDiaryView extends WatchUi.View {
             detail = "too short";
         } else if (mPet.exists()) {
             detail = "SAVED   TRAIL " + kmText(mPet.trailMeters());
+            // A walk that was noticed late: what the trail gained, the part
+            // before the yes included (the line above is the recording's own).
+            if (mWalkBackfillShown > 0) {
+                detail = "TRAIL +" + kmText(mWalk.distanceMeters() + mWalkBackfillShown);
+            }
         }
         drawCenteredLine(dc, centerX, height * 12 / 100, "FRIEND WALK", C_ACCENT,
                          [Graphics.FONT_XTINY]);
@@ -556,10 +616,15 @@ class WristDiaryView extends WatchUi.View {
     function selectAction() as Lang.Boolean {
         var leave = false;
         if (mScreen == SCREEN_HOME || mScreen == SCREEN_TRAIL) {
+            mWalkBackfill = 0;
+            mWalkBackfillShown = 0;
             mWalk.enterReady();
             mScreen = mWalk.isFailed() ? SCREEN_WALK_RESULT : SCREEN_WALK;
+        } else if (mScreen == SCREEN_WALK_OFFER) {
+            acceptWalkOffer();
         } else if (mScreen == SCREEN_WALK) {
             if (mWalk.isReady()) {
+                mWalkOffer = OFFER_DONE;
                 mWalk.start();
                 if (mWalk.isFailed()) { mScreen = SCREEN_WALK_RESULT; }
             } else if (mWalk.isRecording()) {
@@ -630,7 +695,9 @@ class WristDiaryView extends WatchUi.View {
             WatchUi.requestUpdate();
             return leave;
         }
-        if (mScreen == SCREEN_EXPORT || mScreen == SCREEN_TODAY ||
+        if (mScreen == SCREEN_WALK_OFFER) {
+            endWalkOffer(2);
+        } else if (mScreen == SCREEN_EXPORT || mScreen == SCREEN_TODAY ||
             mScreen == SCREEN_GROWTH || mScreen == SCREEN_TRAIL) {
             mScreen = homeScreen();
         } else if (mScreen == SCREEN_EGG) {
@@ -772,6 +839,7 @@ class WristDiaryView extends WatchUi.View {
             refreshPet();
         }
         if ((mElapsed % LIVE_INTERVAL_SECONDS) == 0) { captureLive(); }
+        if (mScreen == SCREEN_WALK_OFFER && mElapsed >= mOfferUntil) { endWalkOffer(0); }
         // Last session's reward, shown at open, steps aside by itself.
         if (mRecap && mElapsed >= mRecapUntil &&
             (mScreen == SCREEN_REWARD || mScreen == SCREEN_GREW)) {
@@ -868,7 +936,9 @@ class WristDiaryView extends WatchUi.View {
             var info = ActivityMonitor.getInfo();
             var steps = info.steps;
             var stress = info.stressScore;
+            var distance = info.distance;
             if (steps != null) { mSteps = steps as Lang.Number; }
+            if (distance != null) { mDayDistance = distance as Lang.Number; }
             if (stress != null) { mStress = stress as Lang.Number; }
         } catch (e) { }
         mBodyBattery = latestBodyBattery();
@@ -997,6 +1067,11 @@ class WristDiaryView extends WatchUi.View {
         var movingPct = percentage(mMovingSamples, mMotionSamples);
         updateChapter(hrMin, hrAvg, hrMax, hrDeltaAvg,
                       motionAvg, mMotionPeak, movingPct);
+        try {
+            trackWalking();
+        } catch (e) {
+            System.println("FRIEND_WALK_OFFER_ERROR," + e.getErrorMessage());
+        }
         updatePending();
         saveRing("live3", MAX_LIVE, [
             Time.now().value(), mSessionId, mElapsed, mHeartRate,
@@ -2137,13 +2212,113 @@ class WristDiaryView extends WatchUi.View {
     // Under a minute and under 50 m is a stray press (the 2026-11-09 export has
     // a 5-second, 4 m walk that went to Garmin Connect as an activity).
     function walkTooShort() as Lang.Boolean {
-        return mWalk.elapsed() < 60 && mWalk.distanceMeters() < 50;
+        return mWalkBackfill <= 0 && mWalk.elapsed() < 60 && mWalk.distanceMeters() < 50;
     }
 
+    // The trail gets the whole walk: what the recording measured, plus what
+    // the watch's own step distance says was walked before a late yes.
     function walkKept() as Void {
+        var extra = mWalkBackfill;
+        mWalkBackfill = 0;
+        mWalkBackfillShown = extra;
+        if (extra > 0) {
+            System.println("FRIEND_WALK_BACKFILL," + extra + "," + mWalkBackfillSeconds);
+        }
         if (!mPet.exists()) { return; }
-        mPet.addWalk(mWalk.distanceMeters());
+        mPet.addWalk(mWalk.distanceMeters() + extra);
         say(mVoice.walkDone(mPet.persona(), mSalt), 10);
+    }
+
+    // ---- "Walking?" ---------------------------------------------------------
+    // Called with every live record, after the steps were read. Garmin cannot
+    // backdate a recording, so a yes starts the activity there; the effort
+    // chapter already covers the whole walk, and walkKept() adds the distance
+    // from before the yes to the trail.
+    function trackWalking() as Void {
+        var steps = mSteps;
+        var delta = (mStepsLast >= 0 && steps >= mStepsLast) ? (steps - mStepsLast) : 0;
+        var walking = (delta >= WALK_BUCKET_STEPS);
+        if (mRunBuckets == 0) {
+            if (walking) {
+                mRunBuckets = 1;
+                mRunQuiet = 0;
+                mRunSteps0 = steps - delta;
+                mRunDistance0 = mDistanceLast;
+                mRunStart = mElapsed - LIVE_INTERVAL_SECONDS;
+                if (mRunStart < 0) { mRunStart = 0; }
+            }
+        } else {
+            mRunBuckets += 1;
+            mRunQuiet = walking ? 0 : (mRunQuiet + 1);
+            if (mRunQuiet >= WALK_QUIET_BUCKETS) { mRunBuckets = 0; }
+        }
+        mStepsLast = steps;
+        mDistanceLast = mDayDistance;
+        if (walkOfferDue()) { beginWalkOffer(); }
+    }
+
+    // Movement and heart rate both: a chapter is open, the heart is being
+    // read, and the steps say walking. Only from the home screen, only once.
+    function walkOfferDue() as Lang.Boolean {
+        if (mWalkOffer != OFFER_NONE || mStopped || mScreen != SCREEN_HOME) { return false; }
+        if (mChapterState != CHAPTER_ACTIVE || mHeartRate <= 0 || !mWalk.isIdle()) { return false; }
+        if (mRunBuckets < WALK_OFFER_BUCKETS) { return false; }
+        return (mSteps - mRunSteps0) >= WALK_OFFER_PACE * mRunBuckets;
+    }
+
+    function beginWalkOffer() as Void {
+        System.println("FRIEND_WALK_OFFER," + mElapsed + "," + (mSteps - mRunSteps0) + "," +
+                       mRunBuckets);
+        // GPS starts looking now, so a yes has a fix sooner.
+        if (!mWalk.enterReady()) {
+            mWalkOffer = OFFER_DONE;
+            mWalk.close();
+            return;
+        }
+        mWalkOffer = OFFER_SHOWN;
+        mOfferUntil = mElapsed + WALK_OFFER_SECONDS;
+        mOfferStart = mRunStart;
+        mOfferDistance0 = mRunDistance0;
+        mScreen = SCREEN_WALK_OFFER;
+        buzz();
+    }
+
+    // how: 0 nobody answered, 2 Back. Either way Friend does not ask again
+    // this session; START on the home screen still starts a walk.
+    function endWalkOffer(how as Lang.Number) as Void {
+        mWalkOffer = OFFER_DONE;
+        System.println("FRIEND_WALK_OFFER_END," + how + "," + mElapsed);
+        mWalk.close();
+        mScreen = homeScreen();
+    }
+
+    function acceptWalkOffer() as Void {
+        mWalkOffer = OFFER_DONE;
+        refreshSlowSignals();
+        var extra = 0;
+        if (mDayDistance >= 0 && mOfferDistance0 >= 0 && mDayDistance > mOfferDistance0) {
+            extra = (mDayDistance - mOfferDistance0) / 100;
+            if (extra > WALK_BACKFILL_MAX) { extra = WALK_BACKFILL_MAX; }
+        }
+        mWalkBackfillShown = 0;
+        mWalkBackfillSeconds = mElapsed - mOfferStart;
+        System.println("FRIEND_WALK_OFFER_END,1," + mElapsed);
+        mWalk.start();
+        if (mWalk.isFailed()) {
+            mWalkBackfill = 0;
+            mScreen = SCREEN_WALK_RESULT;
+        } else {
+            mWalkBackfill = extra;
+            mScreen = SCREEN_WALK;
+        }
+    }
+
+    function buzz() as Void {
+        try {
+            if (Attention has :vibrate) {
+                Attention.vibrate([new Attention.VibeProfile(75, 400)]);
+            }
+        } catch (e) { }
     }
 
     // What the open chapter would earn if it ended now, for the home screen.

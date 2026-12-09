@@ -1065,7 +1065,7 @@ C_ORANGE = 0xFFB15C
 (SCREEN_HOME, SCREEN_WALK, SCREEN_END_WALK, SCREEN_WALK_RESULT, SCREEN_EXPORT,
  SCREEN_TODAY, SCREEN_GROWTH, SCREEN_TRAIL, SCREEN_EGG, SCREEN_HATCHING, SCREEN_VOICE,
  SCREEN_REWARD, SCREEN_GREW, SCREEN_EVOLVE, SCREEN_EVOLVE_CONFIRM,
- SCREEN_EMBLEM) = range(16)
+ SCREEN_EMBLEM, SCREEN_WALK_OFFER) = range(17)
 
 VOICE_NAMES = ["DRILL SGT", "CHEERLEADER", "DEADPAN", "ZEN"]
 VOICE_SAMPLES = ["Sup. Let's go.", "You've got this!!", "Oh. We're doing this.",
@@ -1214,7 +1214,7 @@ class WalkStub:
 
 
 class FriendView:
-    APP_VERSION = "0.11.1"
+    APP_VERSION = "0.12.0"
 
     def __init__(self, **kw):
         self.mArt = FriendArt()
@@ -1226,6 +1226,10 @@ class FriendView:
         self.mBand = 2
         self.mEvoReady = False
         self.mPending = 0
+        self.mElapsed = 300
+        self.mOfferStart = 140
+        self.mWalkBackfill = 0
+        self.mWalkBackfillShown = 0
         self.mPendingFlames = 0
         self.mHeartRate = 72
         self.mBaselineAvg = 67
@@ -1297,7 +1301,8 @@ class FriendView:
         return self.emblemLevel(self.mPet.warmth(self.now()))
 
     def walkTooShort(self):
-        return self.mWalk.elapsed() < 60 and self.mWalk.distanceMeters() < 50
+        return (self.mWalkBackfill <= 0 and self.mWalk.elapsed() < 60 and
+                self.mWalk.distanceMeters() < 50)
 
     def walkElapsedText(self):
         seconds = self.mWalk.elapsed()
@@ -1472,6 +1477,8 @@ class FriendView:
         screen = self.mScreen
         if screen == SCREEN_WALK:
             self.drawWalkScreen(dc)
+        elif screen == SCREEN_WALK_OFFER:
+            self.drawWalkOffer(dc)
         elif screen == SCREEN_END_WALK:
             self.drawEndWalkScreen(dc)
         elif screen == SCREEN_WALK_RESULT:
@@ -1903,6 +1910,26 @@ class FriendView:
                               LT_GRAY, [FONT_XTINY])
         self.drawStartHint(dc)
 
+    def drawWalkOffer(self, dc):
+        height = dc.getHeight()
+        centerX = div(dc.getWidth(), 2)
+        minutes = div(self.mElapsed - self.mOfferStart + 30, 60)
+        if minutes < 1:
+            minutes = 1
+        self.drawCenteredLine(dc, centerX, div(height * 10, 100), self.clockText(), WHITE,
+                              [FONT_SMALL, FONT_TINY])
+        self.drawPet(dc, centerX, div(height * 40, 100), 55, FACE_SUNNY, POSE_RUN)
+        self.drawCenteredLine(dc, centerX, div(height * 50, 100), "WALKING?", C_GOLD,
+                              [FONT_MEDIUM, FONT_SMALL])
+        self.drawCenteredLine(dc, centerX, div(height * 62, 100),
+                              "I saw " + str(minutes) + " min so far.", LT_GRAY,
+                              [FONT_TINY, FONT_XTINY])
+        self.drawCenteredLine(dc, centerX, div(height * 74, 100), "START record it", C_MINT,
+                              [FONT_SMALL, FONT_TINY])
+        self.drawCenteredLine(dc, centerX, div(height * 86, 100), "BACK not now", LT_GRAY,
+                              [FONT_XTINY])
+        self.drawStartHint(dc)
+
     def drawEndWalkScreen(self, dc):
         height = dc.getHeight()
         centerX = div(dc.getWidth(), 2)
@@ -1938,6 +1965,9 @@ class FriendView:
             detail = "too short"
         elif self.mPet.exists():
             detail = "SAVED   TRAIL " + self.kmText(self.mPet.trailMeters())
+            if self.mWalkBackfillShown > 0:
+                detail = "TRAIL +" + self.kmText(self.mWalk.distanceMeters() +
+                                                 self.mWalkBackfillShown)
         self.drawCenteredLine(dc, centerX, div(height * 12, 100), "FRIEND WALK", C_ACCENT,
                               [FONT_XTINY])
         self.drawPet(dc, centerX, div(height * 43, 100), 62,
@@ -2134,11 +2164,15 @@ def write_sheets(out):
         ("recording, a watch set to km and 24 h", render(
             mScreen=SCREEN_WALK, line="Let's wander.", mHeartRate=96, mFrame=1, statute=False,
             is24=True)),
+        ("walking? (asked once)", render(mScreen=SCREEN_WALK_OFFER, mFrame=1)),
         ("end walk?", render(mScreen=SCREEN_END_WALK)),
         ("end walk? (stray press)", render(
             mScreen=SCREEN_END_WALK, mWalk=WalkStub(seconds=5, meters=4))),
         ("walk saved", render(mScreen=SCREEN_WALK_RESULT, mFrame=3,
                               mPet=PetStub(trail_m=2204, trail_walks=2))),
+        ("saved, noticed late", render(mScreen=SCREEN_WALK_RESULT, mFrame=3,
+                                       mWalkBackfillShown=640,
+                                       mPet=PetStub(trail_m=2844, trail_walks=2))),
         ("stray press dropped", render(
             mScreen=SCREEN_WALK_RESULT, mWalk=WalkStub(recording=False, saved=False, seconds=5,
                                                        meters=4))),

@@ -1,7 +1,14 @@
 # Friend (formerly Wrist Diary)
 
-> **For the home PC: 0.11.1 needs a build, with 0.11.0 and 0.10.1 under it.** All three are
-> written on a machine with no SDK (0.11.1 only changes four strings and a font list). 0.11.0 puts the time of day at the top of the home and walk screens and
+> **For the home PC: 0.12.0 needs a build, with 0.11.1, 0.11.0 and 0.10.1 under it.** All four
+> are written on a machine with no SDK. 0.12.0 is the `WALKING?` card (see Versions); new and
+> uncompiled there: `using Toybox.Attention` in the view with `Attention.vibrate` (the call is
+> the hardware probe's), `ActivityMonitor.Info.distance` read as cm, and `trackWalking`,
+> `walkOfferDue`, `beginWalkOffer`, `endWalkOffer`, `acceptWalkOffer`, `drawWalkOffer`. Its
+> thresholds come from two logged walks, so the first real ones are the test: every offer writes
+> `FRIEND_WALK_OFFER,<second>,<steps>,<buckets>` and `FRIEND_WALK_OFFER_END,<0 nobody, 1 yes,
+> 2 Back>,<second>` to the log, and a late yes adds `FRIEND_WALK_BACKFILL,<meters>,<seconds>`.
+> 0.11.1 only changes four strings and a font list. 0.11.0 puts the time of day at the top of the home and walk screens and
 > shows distances in miles on a watch set to miles (see Versions). Unproven on a compiler:
 > `Float.format("%.2f")` on `Number / Float`, `DeviceSettings.distanceUnits == System.UNIT_STATUTE`
 > and `is24Hour` (`clockText`, `isStatute`, `walkDistanceText`, `kmText`, `trailGoalShown`).
@@ -44,7 +51,7 @@ installing it replaces that prototype instead of adding another app slot.
 
 ## Versions
 
-Friend uses `major.minor.patch` versions. The current version is `0.11.1`, shown beside `FRIEND`
+Friend uses `major.minor.patch` versions. The current version is `0.12.0`, shown beside `FRIEND`
 at the top of the DEBUG DATA card (Up once from home) and included in every export marker. The earlier unlabelled first
 dogfood build is treated as `0.1.0`. A `0.3.1` export may appear in old logs: it was a local
 build that never reached git, and `0.4.0` was built on `0.3.0` instead. Increase the patch number for fixes, minor for compatible
@@ -77,6 +84,23 @@ and changes nothing stored. The DEBUG DATA card still works for an export mid-se
 closed can show whether the close followed a hide that never got its show back. The 2026-10-31
 [field log](../../field-logs/2026-10-31_friend-export.md) counted 3 hides in each such session and
 could say no more. No stored data or export format change.
+
+**0.12.0 -- "Walking?" (unbuilt):** open Friend, start walking without pressing anything, and
+after about two minutes it buzzes once and asks `WALKING?`. START records it as a Friend Walk
+from that moment; Back, or a minute without an answer, puts the card away, and Friend does not
+ask again that session (START on the home screen still starts a walk). It asks only from the
+home screen, with an effort chapter open, the heart rate being read, and the step counter
+showing a run of walking: six 20-second records in a row that average 23 steps or more (about
+70 a minute), where a record under 15 steps is a pause and three pauses in a row end the run.
+GPS starts looking when the card appears, so a yes has a fix sooner.
+
+Garmin cannot backdate a recording, so the activity in Garmin Connect starts at the yes. Friend
+counts the whole walk anyway: the effort chapter (the XP) already ran from the first minute, and
+the trail gets the recording's distance plus what the watch's own step distance says was walked
+between the first walking record and the yes (an estimate, not GPS; capped at 20 km; logged as
+`FRIEND_WALK_BACKFILL`). The result card then reads `TRAIL +1.1 mi` under the recording's own
+time and distance. A walk said yes to late is never dropped as "too short". No change to the
+pet's rules, its save or the export format.
 
 **0.11.1 -- Cropped words (unbuilt):** three lines ran off the round screen: `START walk
 BACK cancel` on the ready-to-walk screen (now `START go`; Back still cancels), `BACK keep
@@ -232,6 +256,7 @@ under its own Storage key, `emblem`, because the 32-number save is full.
 - During a chapter the friend speaks in its voice (`With you.` is one of the lines). Afterward it
   says `I saw N min.` and remembers the chapter at the next check-in. Memories never decay and
   skipped days carry no penalty.
+- Since 0.12.0 Friend asks `WALKING?` once when the steps say so (see Versions).
 - From the companion screen, START enters `FRIEND WALK` and begins warming GPS; START again begins
   the activity even if a fix is still settling. While walking, START or Back opens `END WALK?`;
   START explicitly stops and saves, while Back resumes without a route gap. A successful result
