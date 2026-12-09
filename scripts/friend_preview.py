@@ -1213,7 +1213,7 @@ class WalkStub:
 
 
 class FriendView:
-    APP_VERSION = "0.10.1"
+    APP_VERSION = "0.11.0"
 
     def __init__(self, **kw):
         self.mArt = FriendArt()
@@ -1239,6 +1239,9 @@ class FriendView:
         self.mOffersEvolve = False      # the view's rewardOffersEvolve()
         self.mExported = False
         self.hour = 14
+        self.minute = 5
+        self.is24 = False               # the watch's 12/24 hour setting
+        self.statute = True             # the watch's distance setting: miles
         self.clock = 0
         self.face = FACE_SUNNY
         self.pose = POSE_IDLE
@@ -1300,7 +1303,28 @@ class FriendView:
         return "%02d:%02d" % (div(seconds, 60), seconds % 60)
 
     def walkDistanceText(self):
-        return "%d m" % self.mWalk.distanceMeters()
+        meters = self.mWalk.distanceMeters()
+        if self.isStatute():
+            return "%.2f mi" % (meters / 1609.344)
+        return "%d m" % meters
+
+    def clockText(self):
+        hour = self.hour
+        if self.is24:
+            return "%02d:%02d" % (hour, self.minute)
+        hour = hour % 12
+        if hour == 0:
+            hour = 12
+        return "%d:%02d" % (hour, self.minute)
+
+    def isStatute(self):
+        return self.statute
+
+    def trailGoalShown(self):
+        goal = self.mPet.trailGoal()
+        if not self.isStatute() or goal <= 42195:
+            return goal
+        return (div(self.mPet.trailMeters(), 80467) + 1) * 80467
 
     def chordWidth(self, dc, y, lineHeight):
         radius = div(dc.getWidth(), 2)
@@ -1400,19 +1424,24 @@ class FriendView:
         return "ROUND"
 
     def goalName(self, goal):
+        statute = self.isStatute()
         if goal == 1000:
-            return "first km"
+            return "first 1K" if statute else "first km"
         if goal == 5000:
-            return "5 km picnic"
+            return "5K picnic" if statute else "5 km picnic"
         if goal == 10000:
-            return "10 km ridge"
+            return "10K ridge" if statute else "10 km ridge"
         if goal == 21097:
             return "half marathon"
         if goal == 42195:
             return "marathon"
+        if statute:
+            return str(div(goal, 80467) * 50) + " mile club"
         return str(div(goal, 1000)) + " km club"
 
     def kmText(self, meters):
+        if self.isStatute():
+            return "%.1f mi" % (meters / 1609.344)
         return str(div(meters, 1000)) + "." + str(div(meters % 1000, 100)) + " km"
 
     def petDebugText(self):
@@ -1483,8 +1512,8 @@ class FriendView:
         width = dc.getWidth()
         centerX = div(width, 2)
 
-        self.drawCenteredLine(dc, centerX, div(height * 9, 100), "FRIEND " + self.APP_VERSION,
-                              C_ACCENT, [FONT_XTINY])
+        self.drawCenteredLine(dc, centerX, div(height * 9, 100), self.clockText(),
+                              WHITE, [FONT_SMALL, FONT_TINY])
         self.mArt.drawSky(dc, width, height, self.mPet.weather(self.mMood), self.isNight(),
                           self.mFrame)
         self.drawPet(dc, centerX, div(height * 54, 100), 100, self.homeFace(), self.homePose())
@@ -1635,7 +1664,7 @@ class FriendView:
         centerX = div(width, 2)
         meters = self.mPet.trailMeters()
         walks = self.mPet.trailWalks()
-        goal = self.mPet.trailGoal()
+        goal = self.trailGoalShown()
         self.dressPet()
         self.drawCenteredLine(dc, centerX, div(height * 11, 100), "OUR TRAIL", C_ACCENT,
                               [FONT_XTINY])
@@ -1846,8 +1875,8 @@ class FriendView:
         centerX = div(dc.getWidth(), 2)
         recording = self.mWalk.isRecording()
 
-        self.drawCenteredLine(dc, centerX, div(height * 10, 100), "FRIEND WALK", C_ACCENT,
-                              [FONT_XTINY])
+        self.drawCenteredLine(dc, centerX, div(height * 10, 100), self.clockText(), WHITE,
+                              [FONT_SMALL, FONT_TINY])
         self.drawPet(dc, centerX, div(height * 35, 100), 45,
                      FACE_EFFORT if recording else FACE_SUNNY,
                      POSE_RUN if recording else POSE_IDLE)
@@ -2038,7 +2067,11 @@ def write_sheets(out):
         ("card: growing, ready", render(
             mScreen=SCREEN_GROWTH, mEvoReady=True, mPet=PetStub(xp_=702))),
         ("card: our trail", render(
-            mScreen=SCREEN_TRAIL, mPet=PetStub(trail_m=1102, trail_walks=1))),
+            mScreen=SCREEN_TRAIL, mPet=PetStub(trail_m=38109, trail_walks=6))),
+        ("our trail, past the marathon", render(
+            mScreen=SCREEN_TRAIL, mPet=PetStub(trail_m=45300, trail_walks=8))),
+        ("our trail, a watch set to km", render(
+            mScreen=SCREEN_TRAIL, statute=False, mPet=PetStub(trail_m=1102, trail_walks=1))),
         ("card: debug data", render(mScreen=SCREEN_EXPORT)),
     ]
     sheet(cells, 3, os.path.join(out, "4-cards.png"))
@@ -2094,6 +2127,9 @@ def write_sheets(out):
                                                                   meters=0))),
         ("walk: recording", render(mScreen=SCREEN_WALK, line="Let's wander.", mHeartRate=96,
                                    mFrame=1)),
+        ("recording, a watch set to km and 24 h", render(
+            mScreen=SCREEN_WALK, line="Let's wander.", mHeartRate=96, mFrame=1, statute=False,
+            is24=True)),
         ("end walk?", render(mScreen=SCREEN_END_WALK)),
         ("end walk? (stray press)", render(
             mScreen=SCREEN_END_WALK, mWalk=WalkStub(seconds=5, meters=4))),

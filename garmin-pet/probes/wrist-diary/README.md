@@ -1,7 +1,11 @@
 # Friend (formerly Wrist Diary)
 
-> **For the home PC: 0.10.1 needs a build.** It is 0.10.0 plus one fix, written on a machine
-> with no SDK: the card Friend leaves through said `ready to evolve!` and every button on it
+> **For the home PC: 0.11.0 needs a build, with 0.10.1 under it.** Both are written on a
+> machine with no SDK. 0.11.0 puts the time of day at the top of the home and walk screens and
+> shows distances in miles on a watch set to miles (see Versions). Unproven on a compiler:
+> `Float.format("%.2f")` on `Number / Float`, `DeviceSettings.distanceUnits == System.UNIT_STATUTE`
+> and `is24Hour` (`clockText`, `isStatute`, `walkDistanceText`, `kmText`, `trailGoalShown`).
+> 0.10.1 was one fix: the card Friend leaves through said `ready to evolve!` and every button on it
 > left. START there now opens the evolution choice (see 0.10.1 under Versions). New and
 > uncompiled: `rewardOffersEvolve`, `beginEvolveFromReward`, `leaveEvolve` and `rearmExitTimer`
 > in `WristDiaryView.mc` (a stopped one-shot `Timer` started again is the unproven call).
@@ -40,8 +44,8 @@ installing it replaces that prototype instead of adding another app slot.
 
 ## Versions
 
-Friend uses `major.minor.patch` versions. The current version is `0.10.1`, shown beside `FRIEND`
-at the top of the watch screen and included in every export marker. The earlier unlabelled first
+Friend uses `major.minor.patch` versions. The current version is `0.11.0`, shown beside `FRIEND`
+at the top of the DEBUG DATA card (Up once from home) and included in every export marker. The earlier unlabelled first
 dogfood build is treated as `0.1.0`. A `0.3.1` export may appear in old logs: it was a local
 build that never reached git, and `0.4.0` was built on `0.3.0` instead. Increase the patch number for fixes, minor for compatible
 data/features, and major if stored data or behavior is intentionally broken or replaced.
@@ -73,6 +77,15 @@ and changes nothing stored. The DEBUG DATA card still works for an export mid-se
 closed can show whether the close followed a hide that never got its show back. The 2026-10-31
 [field log](../../field-logs/2026-10-31_friend-export.md) counted 3 hides in each such session and
 could say no more. No stored data or export format change.
+
+**0.11.0 -- The time, and miles (unbuilt):** the home screen and the walk screen now lead
+with the time of day, where `FRIEND 0.10.1` and `FRIEND WALK` were, in the watch's own 12 or 24
+hour setting; the version moved to the DEBUG DATA card, which already showed it. Distances
+follow the watch's unit setting: on a watch set to miles a walk reads `0.68 mi` and the trail
+`23.7 mi`, the landmarks are named `first 1K`, `5K picnic`, `10K ridge`, `half marathon` and
+`marathon`, and past the marathon the clubs come every 50 miles instead of every 50 km. A
+watch set to kilometers shows what it did before. Everything is still stored in meters; the
+pet's rules, its save and the export are unchanged.
 
 **0.10.1 -- Evolving from the card that says so (unbuilt):** from wearing 0.10.0 with enough
 XP banked: the reward card after Back said `ready to evolve!`, START and Back both left Friend
@@ -282,7 +295,7 @@ basename because Friend intentionally reuses Wrist Diary's app identity.
 After installation, **safely disconnect** means using the button/control on the Forerunner itself
 to leave its USB connection mode, then letting the watch finish its on-watch app sync/update step.
 Do not interpret it as merely pulling the cable immediately. Wait until the watch finishes
-processing the staged app; then open Friend and confirm the version shown at the top of its screen.
+processing the staged app; then open Friend, press Up once for the DEBUG DATA card and confirm the version at its top.
 
 ## Retrieve later
 

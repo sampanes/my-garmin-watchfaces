@@ -13,7 +13,7 @@ using Toybox.WatchUi;
 // The first dogfood build deliberately keeps the old Wrist Diary application UUID.
 // Installing it updates that app slot instead of leaving a third prototype on the watch.
 class WristDiaryView extends WatchUi.View {
-    const APP_VERSION = "0.10.1";
+    const APP_VERSION = "0.11.0";
     const SCHEMA = 3;           // On-watch storage layout.
     const EXPORT_FORMAT = 6;    // Log export layout; friend-export.ps1 holds the columns.
     const LIVE_INTERVAL_SECONDS = 20;
@@ -286,8 +286,10 @@ class WristDiaryView extends WatchUi.View {
         var width = dc.getWidth();
         var centerX = width / 2;
 
-        drawCenteredLine(dc, centerX, height * 9 / 100, "FRIEND " + APP_VERSION, C_ACCENT,
-                         [Graphics.FONT_XTINY]);
+        // The time of day leads the two screens a workout is spent on (0.11.0);
+        // the version is on the DEBUG DATA card.
+        drawCenteredLine(dc, centerX, height * 9 / 100, clockText(), Graphics.COLOR_WHITE,
+                         [Graphics.FONT_SMALL, Graphics.FONT_TINY]);
         mArt.drawSky(dc, width, height, mPet.weather(mMood), isNight(), mFrame);
         drawPet(dc, centerX, height * 54 / 100, 100, homeFace(), homePose());
 
@@ -310,8 +312,8 @@ class WristDiaryView extends WatchUi.View {
         var centerX = dc.getWidth() / 2;
         var recording = mWalk.isRecording();
 
-        drawCenteredLine(dc, centerX, height * 10 / 100, "FRIEND WALK", C_ACCENT,
-                         [Graphics.FONT_XTINY]);
+        drawCenteredLine(dc, centerX, height * 10 / 100, clockText(), Graphics.COLOR_WHITE,
+                         [Graphics.FONT_SMALL, Graphics.FONT_TINY]);
         drawPet(dc, centerX, height * 35 / 100, 45,
                 recording ? FriendLook.FACE_EFFORT : FriendLook.FACE_SUNNY,
                 recording ? FriendLook.POSE_RUN : FriendLook.POSE_IDLE);
@@ -438,7 +440,35 @@ class WristDiaryView extends WatchUi.View {
     }
 
     function walkDistanceText() as Lang.String {
-        return mWalk.distanceMeters().toNumber().format("%d") + " m";
+        var meters = mWalk.distanceMeters().toNumber();
+        if (isStatute()) { return (meters / 1609.344).format("%.2f") + " mi"; }
+        return meters.format("%d") + " m";
+    }
+
+    // The time of day, the way the watch is set to show it (12 or 24 hour).
+    function clockText() as Lang.String {
+        var clock = System.getClockTime();
+        var hour = clock.hour;
+        if (System.getDeviceSettings().is24Hour) {
+            return hour.format("%02d") + ":" + clock.min.format("%02d");
+        }
+        hour = hour % 12;
+        if (hour == 0) { hour = 12; }
+        return "" + hour + ":" + clock.min.format("%02d");
+    }
+
+    // Distances follow the watch's own setting: miles when it is set to miles.
+    // The walk, the trail and its landmarks stay stored in meters.
+    function isStatute() as Lang.Boolean {
+        return System.getDeviceSettings().distanceUnits == System.UNIT_STATUTE;
+    }
+
+    // The landmark the trail card aims at. Up to the marathon it is the pet's
+    // own; past it a watch set to miles counts 50-mile clubs, not 50 km ones.
+    function trailGoalShown() as Lang.Number {
+        var goal = mPet.trailGoal();
+        if (!isStatute() || goal <= 42195) { return goal; }
+        return (mPet.trailMeters() / 80467 + 1) * 80467;
     }
 
     // Garmin's own convention: a short arc on the rim beside the START button
@@ -1669,15 +1699,19 @@ class WristDiaryView extends WatchUi.View {
     }
 
     function goalName(goal as Lang.Number) as Lang.String {
-        if (goal == 1000) { return "first km"; }
-        if (goal == 5000) { return "5 km picnic"; }
-        if (goal == 10000) { return "10 km ridge"; }
+        var statute = isStatute();
+        if (goal == 1000) { return statute ? "first 1K" : "first km"; }
+        if (goal == 5000) { return statute ? "5K picnic" : "5 km picnic"; }
+        if (goal == 10000) { return statute ? "10K ridge" : "10 km ridge"; }
         if (goal == 21097) { return "half marathon"; }
         if (goal == 42195) { return "marathon"; }
+        if (statute) { return "" + (goal / 80467 * 50) + " mile club"; }
         return "" + (goal / 1000) + " km club";
     }
 
+    // A trail distance in the watch's units (the name is from before miles).
     function kmText(meters as Lang.Number) as Lang.String {
+        if (isStatute()) { return (meters / 1609.344).format("%.1f") + " mi"; }
         return "" + (meters / 1000) + "." + ((meters % 1000) / 100) + " km";
     }
 
@@ -1761,7 +1795,7 @@ class WristDiaryView extends WatchUi.View {
         var centerX = width / 2;
         var meters = mPet.trailMeters();
         var walks = mPet.trailWalks();
-        var goal = mPet.trailGoal();
+        var goal = trailGoalShown();
         dressPet();
         drawCenteredLine(dc, centerX, height * 11 / 100, "OUR TRAIL", C_ACCENT,
                          [Graphics.FONT_XTINY]);
