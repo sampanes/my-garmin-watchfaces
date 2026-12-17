@@ -1,8 +1,15 @@
 # Friend (formerly Wrist Diary)
 
-> **For the home PC: 0.12.0 needs a build, with 0.11.1, 0.11.0 and 0.10.1 under it.** All four
-> are written on a machine with no SDK. 0.12.0 is the `WALKING?` card (see Versions); new and
-> uncompiled there: `using Toybox.Attention` in the view with `Attention.vibrate` (the call is
+> **0.12.0 runs on the watch** (its 2026-12-17 export says so, and the pet evolved on
+> 2026-12-16), with 0.11.1, 0.11.0 and 0.10.1 under it. What the compiler and the first look
+> said never came back to this repo: if the build needed edits, they are not here, and the
+> notes below stand as they were written before it. One thing the export showed: the
+> `FRIEND_WALK_OFFER*` lines do not survive. Every exit writes a full export (about 4 KB)
+> into a log that keeps about 10 KB, so a session's event lines are gone two opens later.
+> Whether the `WALKING?` card has ever fired is not known from the log.
+>
+> All four were written on a machine with no SDK. 0.12.0 is the `WALKING?` card (see Versions); new and
+> uncompiled when written: `using Toybox.Attention` in the view with `Attention.vibrate` (the call is
 > the hardware probe's), `ActivityMonitor.Info.distance` read as cm, and `trackWalking`,
 > `walkOfferDue`, `beginWalkOffer`, `endWalkOffer`, `acceptWalkOffer`, `drawWalkOffer`. Its
 > thresholds come from two logged walks, so the first real ones are the test: every offer writes
@@ -17,9 +24,8 @@
 > uncompiled: `rewardOffersEvolve`, `beginEvolveFromReward`, `leaveEvolve` and `rearmExitTimer`
 > in `WristDiaryView.mc` (a stopped one-shot `Timer` started again is the unproven call).
 >
-> **0.10.0 runs on the watch** (its 2026-12-07 export, read 2026-12-09, says so), but what the
-> compiler and the first look said about it never came back to this repo, so the notes below
-> stand as they were written before that build. Run `scripts/home-verify.ps1` (or `scripts/build-friend.ps1`)
+> **0.10.0 ran on the watch before that** (its 2026-12-07 export, read 2026-12-09), and
+> nothing came back from that build either. Run `scripts/home-verify.ps1` (or `scripts/build-friend.ps1`)
 > and expect compiler errors in the pet files (`FriendPet.mc`, `FriendArt.mc`, `FriendVoice.mc`,
 > and 0.9.0's `FriendSprites.mc` and generated `FriendSpriteTable.mc`) and the pet section at the
 > end of `WristDiaryView.mc`; the sensing code above it is unchanged from 0.7.1. Then compare the
