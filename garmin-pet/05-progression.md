@@ -234,7 +234,7 @@ proof." It can't be lost punitively, which is exactly why it fits.
 > ⏳ **Numbers are a kicked can** (like the evolution bands): decay rate / floor, the daily-first
 > curve, the shield economy — all TBD on hardware. Capture the *principle* (gain-framed, visible,
 > forgiven); tune the *curve* in the `pet-sandbox` scrubber later. → `open-questions.md §C`.
-> → Proposed numbers (floor, taper, shields), with tests and a 120-day sim: `12-pet-state-and-economy.md` §3-§5.
+> → Proposed numbers (floor, taper, shields), with tests and a pacing sim: `12-pet-state-and-economy.md` §3-§5.
 
 ---
 

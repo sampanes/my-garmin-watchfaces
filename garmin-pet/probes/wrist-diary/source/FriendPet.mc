@@ -61,8 +61,8 @@ class FriendPet {
     const FIRST_BONUS = 10;
     const REUNION_BONUS = 10;
     const BONUS_MIN_MINUTES = 5;
-    const TAPER_FULL = 3000;    // Effort minutes x100.
-    const TAPER_HALF = 6000;
+    const TAPER_FULL = 4500;    // Effort minutes x100.
+    const TAPER_HALF = 9000;
     const HARD_DELTA = 30;
     const STEADY_DELTA = 15;
     const WARM_START = 20;
@@ -128,6 +128,7 @@ class FriendPet {
     function shields(now as Lang.Number) as Lang.Number { return momentum(dayOf(now, mS[P_TZ]))[1]; }
     function warmth(now as Lang.Number) as Lang.Number { return momentum(dayOf(now, mS[P_TZ]))[0]; }
     function memories() as Lang.Number { return mS[P_CH_TOTAL]; }
+    function activeDays() as Lang.Number { return mS[P_ACTIVE_DAYS]; }
     function reunionOwed() as Lang.Boolean { return mS[P_REUNION_OWED] == 1; }
     function trailMeters() as Lang.Number { return mS[P_WALK_M]; }
     function trailWalks() as Lang.Number { return mS[P_WALK_COUNT]; }
@@ -561,7 +562,7 @@ class FriendPet {
         if (walked < 10000) { return 10000; }
         if (walked < 21097) { return 21097; }
         if (walked < 42195) { return 42195; }
-        return (walked / 50000 + 1) * 50000;
+        return (walked / 10000 + 1) * 10000;
     }
 
     function exportLine() as Lang.String {

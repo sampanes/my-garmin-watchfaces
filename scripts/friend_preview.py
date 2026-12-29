@@ -1086,6 +1086,7 @@ class PetStub:
         self.pal = 0
         self.voice = 0
         self.memories_ = 18
+        self.active_days = 8
         self.age = 15
         self.day_minutes = 22
         self.warm = 100
@@ -1122,6 +1123,9 @@ class PetStub:
 
     def memories(self):
         return self.memories_
+
+    def activeDays(self):
+        return self.active_days
 
     def ageDays(self, now):
         return self.age
@@ -1181,7 +1185,7 @@ class PetStub:
             return 21097
         if walked < 42195:
             return 42195
-        return (div(walked, 50000) + 1) * 50000
+        return (div(walked, 10000) + 1) * 10000
 
 
 class WalkStub:
@@ -1226,7 +1230,7 @@ class WalkStub:
 
 
 class FriendView:
-    APP_VERSION = "0.15.0"
+    APP_VERSION = "0.16.0"
 
     def __init__(self, **kw):
         self.mArt = FriendArt()
@@ -1242,6 +1246,7 @@ class FriendView:
         self.mOfferStart = 140
         self.mWalkBackfill = 0
         self.mWalkBackfillShown = 0
+        self.mTrailReached = 0
         self.mWorkoutStrength = False
         self.mSwipes = SWIPES           # a watch with no Up/Down buttons
         self.mPendingFlames = 0
@@ -1344,7 +1349,7 @@ class FriendView:
         goal = self.mPet.trailGoal()
         if not self.isStatute() or goal <= 42195:
             return goal
-        return (div(self.mPet.trailMeters(), 80467) + 1) * 80467
+        return (div(self.mPet.trailMeters(), 16093) + 1) * 16093
 
     def chordWidth(self, dc, y, lineHeight):
         radius = div(dc.getWidth(), 2)
@@ -1478,7 +1483,7 @@ class FriendView:
         if goal == 42195:
             return "marathon"
         if statute:
-            return str(div(goal, 80467) * 50) + " mile club"
+            return str(div(goal, 16093) * 10) + " mile club"
         return str(div(goal, 1000)) + " km club"
 
     def kmText(self, meters):
@@ -1491,6 +1496,12 @@ class FriendView:
             return "NO PET YET"
         return "XP " + str(self.mPet.xp()) + "  B" + str(self.mBand) + "  M" + \
             str(self.mMood) + ("  SW" if self.mSwipes else "  BT")
+
+    def effortDaysToMark(self):
+        days = self.mPet.activeDays()
+        if days < 5 or (days % 5) != 0 or (self.mPet.owedFlags() % 2) != 1:
+            return 0
+        return days
 
     def effortCountText(self):
         count = self.mPet.memories()
@@ -1802,9 +1813,15 @@ class FriendView:
                 self.mArt.drawFlame(dc, x, rowY, flame, i < lit)
                 x = x + flame + 10
                 i += 1
-        self.drawCenteredLine(dc, centerX, div(height * 75, 100),
-                              "I heard it all." if hatch else self.rewardLine,
-                              WHITE, [FONT_TINY, FONT_XTINY])
+        days = 0 if hatch else self.effortDaysToMark()
+        if days > 0:
+            self.drawCenteredLine(dc, centerX, div(height * 75, 100),
+                                  str(days) + " days of effort!", C_GOLD,
+                                  [FONT_TINY, FONT_XTINY])
+        else:
+            self.drawCenteredLine(dc, centerX, div(height * 75, 100),
+                                  "I heard it all." if hatch else self.rewardLine,
+                                  WHITE, [FONT_TINY, FONT_XTINY])
         self.drawXpBar(dc, centerX - div(width * 22, 100), div(height * 81, 100),
                        div(width * 44, 100), 10, self.mPet.xp() - points, points, self.mBand)
         self.drawCenteredLine(dc, centerX, div(height * 89, 100), self.rewardDetail(hatch),
@@ -2038,6 +2055,7 @@ class FriendView:
         indoor = self.mWalk.isIndoor()
         headline = "GOOD JOB!" if indoor else "WE WALKED"
         detail = "ACTIVITY SAVED"
+        reached = False
         if failed:
             headline = "SAVE FAILED" if indoor else "WALK FAILED"
             detail = self.mWalk.errorText()
@@ -2049,6 +2067,10 @@ class FriendView:
             if self.mWalkBackfillShown > 0:
                 detail = "TRAIL +" + self.kmText(self.mWalk.distanceMeters() +
                                                  self.mWalkBackfillShown)
+            if self.mTrailReached > 0:
+                headline = "WE MADE IT!"
+                detail = self.goalName(self.mTrailReached)
+                reached = True
         self.drawCenteredLine(dc, centerX, div(height * 12, 100), self.mWalk.workoutName() if indoor else "FRIEND WALK", C_ACCENT,
                               [FONT_XTINY])
         self.drawPet(dc, centerX, div(height * 43, 100), 62,
@@ -2060,7 +2082,8 @@ class FriendView:
         self.drawCenteredLine(dc, centerX, div(height * 66, 100),
                               self.walkElapsedText() if indoor else self.walkElapsedText() + "   " + self.walkDistanceText(), WHITE,
                               [FONT_SMALL, FONT_TINY])
-        self.drawCenteredLine(dc, centerX, div(height * 78, 100), detail, LT_GRAY,
+        self.drawCenteredLine(dc, centerX, div(height * 78, 100), detail,
+                              C_GOLD if reached else LT_GRAY,
                               [FONT_SMALL, FONT_TINY, FONT_XTINY])
         self.drawCenteredLine(dc, centerX, div(height * 90, 100), self.tapWord() + " home", LT_GRAY,
                               [FONT_XTINY])
@@ -2283,6 +2306,9 @@ def write_sheets(out):
         ("hatch: it remembers", render(
             mScreen=SCREEN_REWARD, mFrame=3,
             mPet=PetStub(owed_points=372, owed_flames=0))),
+        ("every fifth day of effort", render(
+            mScreen=SCREEN_REWARD, mFrame=3, rewardLine="Not bad.",
+            mPet=PetStub(xp_=1242, owed_points=46, owed_flames=2, active_days=25))),
     ]
     sheet(cells, 3, sheet_path(out, "5-rewards.png"))
 
@@ -2323,6 +2349,11 @@ def write_sheets(out):
         ("saved, noticed late", render(mScreen=SCREEN_WALK_RESULT, mFrame=3,
                                        mWalkBackfillShown=640,
                                        mPet=PetStub(trail_m=2844, trail_walks=2))),
+        ("a landmark reached", render(mScreen=SCREEN_WALK_RESULT, mFrame=3, mTrailReached=5000,
+                                      mPet=PetStub(trail_m=5120, trail_walks=3))),
+        ("past the marathon: a club every 10", render(
+            mScreen=SCREEN_WALK_RESULT, mFrame=3, mTrailReached=48279,
+            mPet=PetStub(trail_m=48900, trail_walks=14))),
         ("stray press dropped", render(
             mScreen=SCREEN_WALK_RESULT, mWalk=WalkStub(recording=False, saved=False, seconds=5,
                                                        meters=4))),

@@ -14,7 +14,7 @@ using Toybox.WatchUi;
 // The first dogfood build deliberately keeps the old Wrist Diary application UUID.
 // Installing it updates that app slot instead of leaving a third prototype on the watch.
 class WristDiaryView extends WatchUi.View {
-    const APP_VERSION = "0.15.0";
+    const APP_VERSION = "0.16.0";
     const SCHEMA = 3;           // On-watch storage layout.
     const EXPORT_FORMAT = 7;    // Log export layout; friend-export.ps1 holds the columns.
     const LIVE_INTERVAL_SECONDS = 20;
@@ -157,6 +157,7 @@ class WristDiaryView extends WatchUi.View {
     var mWalkBackfill as Lang.Number = 0;       // Meters walked before the yes, for the trail.
     var mWalkBackfillSeconds as Lang.Number = 0;
     var mWalkBackfillShown as Lang.Number = 0;  // The same, kept for the result card.
+    var mTrailReached as Lang.Number = 0;       // The landmark the walk just kept reached, in meters.
     var mWorkoutOffered as Lang.Boolean = false;
     var mWorkoutStrength as Lang.Boolean = false;
     var mWorkoutOfferUntil as Lang.Number = 0;
@@ -519,6 +520,7 @@ class WristDiaryView extends WatchUi.View {
         var indoor = mWalk.isIndoor();
         var headline = indoor ? "GOOD JOB!" : "WE WALKED";
         var detail = "ACTIVITY SAVED";
+        var reached = false;
         if (failed) {
             headline = indoor ? "SAVE FAILED" : "WALK FAILED";
             detail = mWalk.errorText();
@@ -532,6 +534,12 @@ class WristDiaryView extends WatchUi.View {
             if (mWalkBackfillShown > 0) {
                 detail = "TRAIL +" + kmText(mWalk.distanceMeters() + mWalkBackfillShown);
             }
+            // This walk carried the trail past its landmark.
+            if (mTrailReached > 0) {
+                headline = "WE MADE IT!";
+                detail = goalName(mTrailReached);
+                reached = true;
+            }
         }
         drawCenteredLine(dc, centerX, height * 12 / 100, indoor ? mWalk.workoutName() : "FRIEND WALK", C_ACCENT,
                          [Graphics.FONT_XTINY]);
@@ -544,7 +552,8 @@ class WristDiaryView extends WatchUi.View {
         drawCenteredLine(dc, centerX, height * 66 / 100,
                          indoor ? walkElapsedText() : walkElapsedText() + "   " + walkDistanceText(), Graphics.COLOR_WHITE,
                          [Graphics.FONT_SMALL, Graphics.FONT_TINY]);
-        drawCenteredLine(dc, centerX, height * 78 / 100, detail, Graphics.COLOR_LT_GRAY,
+        drawCenteredLine(dc, centerX, height * 78 / 100, detail,
+                         reached ? C_GOLD : Graphics.COLOR_LT_GRAY,
                          [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY]);
         drawCenteredLine(dc, centerX, height * 90 / 100, tapWord() + " home", Graphics.COLOR_LT_GRAY,
                          [Graphics.FONT_XTINY]);
@@ -621,11 +630,13 @@ class WristDiaryView extends WatchUi.View {
     }
 
     // The landmark the trail card aims at. Up to the marathon it is the pet's
-    // own; past it a watch set to miles counts 50-mile clubs, not 50 km ones.
+    // own; past it comes a club every 10 km, or every 10 miles on a watch set
+    // to miles. (Every 50 until 0.16.0: at two walks a week that was most of
+    // a year between landmarks.)
     function trailGoalShown() as Lang.Number {
         var goal = mPet.trailGoal();
         if (!isStatute() || goal <= 42195) { return goal; }
-        return (mPet.trailMeters() / 80467 + 1) * 80467;
+        return (mPet.trailMeters() / 16093 + 1) * 16093;
     }
 
     // Garmin's own convention: a short arc on the rim beside the START button
@@ -715,6 +726,7 @@ class WristDiaryView extends WatchUi.View {
         if (mScreen == SCREEN_HOME || mScreen == SCREEN_TRAIL) {
             mWalkBackfill = 0;
             mWalkBackfillShown = 0;
+        mTrailReached = 0;
             mWalk.enterReady();
             mScreen = mWalk.isFailed() ? SCREEN_WALK_RESULT : SCREEN_WALK;
         } else if (mScreen == SCREEN_WALK_OFFER) {
@@ -2016,7 +2028,7 @@ class WristDiaryView extends WatchUi.View {
         if (goal == 10000) { return statute ? "10K ridge" : "10 km ridge"; }
         if (goal == 21097) { return "half marathon"; }
         if (goal == 42195) { return "marathon"; }
-        if (statute) { return "" + (goal / 80467 * 50) + " mile club"; }
+        if (statute) { return "" + (goal / 16093 * 10) + " mile club"; }
         return "" + (goal / 1000) + " km club";
     }
 
@@ -2182,14 +2194,29 @@ class WristDiaryView extends WatchUi.View {
                 x = x + flame + 10;
             }
         }
-        drawCenteredLine(dc, centerX, height * 75 / 100,
-                         hatch ? mVoice.hatched() : mVoice.reward(lit, mPet.persona(), mSalt),
-                         Graphics.COLOR_WHITE, [Graphics.FONT_TINY, Graphics.FONT_XTINY]);
+        var days = hatch ? 0 : effortDaysToMark();
+        if (days > 0) {
+            drawCenteredLine(dc, centerX, height * 75 / 100, "" + days + " days of effort!",
+                             C_GOLD, [Graphics.FONT_TINY, Graphics.FONT_XTINY]);
+        } else {
+            drawCenteredLine(dc, centerX, height * 75 / 100,
+                             hatch ? mVoice.hatched() : mVoice.reward(lit, mPet.persona(), mSalt),
+                             Graphics.COLOR_WHITE, [Graphics.FONT_TINY, Graphics.FONT_XTINY]);
+        }
         drawXpBar(dc, centerX - width * 22 / 100, height * 81 / 100, width * 44 / 100, 10,
                   mPet.xp() - points, points, mBand);
         drawCenteredLine(dc, centerX, height * 89 / 100, rewardDetail(hatch),
                          Graphics.COLOR_LT_GRAY, [Graphics.FONT_XTINY]);
         drawStartHint(dc);
+    }
+
+    // Every fifth day with effort in it is said out loud, once, on the reward
+    // that made it one. The reward that holds the day's first bonus is that
+    // reward, so no new number has to be stored to know it.
+    function effortDaysToMark() as Lang.Number {
+        var days = mPet.activeDays();
+        if (days < 5 || (days % 5) != 0 || (mPet.owedFlags() % 2) != 1) { return 0; }
+        return days;
     }
 
     function effortCountText() as Lang.String {
@@ -2467,7 +2494,10 @@ class WristDiaryView extends WatchUi.View {
             System.println("FRIEND_WALK_BACKFILL," + extra + "," + mWalkBackfillSeconds);
         }
         if (!mPet.exists()) { return; }
+        var goal = trailGoalShown();
         mPet.addWalk(mWalk.distanceMeters() + extra);
+        mTrailReached = (mPet.trailMeters() >= goal) ? goal : 0;
+        if (mTrailReached > 0) { System.println("FRIEND_TRAIL_REACHED," + goal); }
         say(mVoice.walkDone(mPet.persona(), mSalt), 10);
     }
 
@@ -2526,6 +2556,7 @@ class WristDiaryView extends WatchUi.View {
         answerOffer(1, mWorkoutStrength ? 1 : 0);
         mWalkBackfill = 0;
         mWalkBackfillShown = 0;
+        mTrailReached = 0;
         if (mWalk.enterWorkoutReady(mWorkoutStrength)) { mWalk.start(); }
         mScreen = mWalk.isRecording() ? SCREEN_WALK : SCREEN_WALK_RESULT;
     }
@@ -2576,6 +2607,7 @@ class WristDiaryView extends WatchUi.View {
             if (extra > WALK_BACKFILL_MAX) { extra = WALK_BACKFILL_MAX; }
         }
         mWalkBackfillShown = 0;
+        mTrailReached = 0;
         mWalkBackfillSeconds = mElapsed - mOfferStart;
         System.println("FRIEND_WALK_OFFER_END,1," + mElapsed);
         answerOffer(1, extra);

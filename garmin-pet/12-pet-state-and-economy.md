@@ -20,7 +20,7 @@ The numbers are pinned down by three host-side scripts (PowerShell, no SDK neede
 |---|---|
 | `scripts/pet-model.ps1` | Pure functions: `Get-PetMood`, `Invoke-PetOpen`, `Get-ChapterCredit`, `Invoke-PetChapter`, `Get-Momentum`, `Update-Momentum`, `Get-Stage`. All constants live in one `$PetConfig` table that mirrors this doc. |
 | `scripts/test-pet-model.ps1` | Property tests of the cozy guardrails. Prints one `[pass]` line. |
-| `scripts/pet-pacing-sim.ps1` | 120-day pacing sim for three synthetic users (output in §7). |
+| `scripts/pet-pacing-sim.ps1` | 180-day pacing sim for four synthetic users (output in §7). `-TaperFullMin` / `-TaperHalfMin` try another daily window without editing the model. |
 
 If a number here changes, change `$PetConfig`, rerun both scripts, and paste the new sim table.
 
@@ -201,9 +201,11 @@ running total:
 
 | Day's effort minutes | Rate (points per effort minute) |
 |---|---|
-| 0-30 | **1.0** |
-| 30-60 | **0.5** |
-| 60 and up | **0.25** (floor; never reaches zero) |
+| 0-45 | **1.0** |
+| 45-90 | **0.5** |
+| 90 and up | **0.25** (floor; never reaches zero) |
+
+(30 and 60 until Friend 0.16.0. See §7 for what the wider window changed and for whom.)
 
 Plus a **daily-first bonus of +10**, paid on the first chapter of the day that has at least **5
 effort minutes** (so a 20-second wave cannot claim it). Every chapter earns at least **1** point.
@@ -217,8 +219,8 @@ Example, 40-minute chapters at level 1.25 (50 effort minutes each):
 
 | | Chapter 1 | Chapter 2 | Chapter 3 | Per chapter |
 |---|---|---|---|---|
-| Same day | 50 | 15 | 13 | 26 |
-| Three different days | 50 | 50 | 50 | 50 |
+| Same day | 58 | 23 | 13 | 31 |
+| Three different days | 58 | 58 | 58 | 58 |
 
 ### 4.3 Scale
 
@@ -286,61 +288,98 @@ Week 1 (`05-progression.md:178-179`, loud positive feedback): the sim's users re
 
 ---
 
-## 7. Pacing sim (120 days)
+## 7. Pacing sim (180 days)
 
 `scripts/pet-pacing-sim.ps1`, deterministic. Users: **Daily** (one chapter a day, 20-30 min, 18:00),
-**3x/week** (Mon/Wed/Fri, 45 min), **Weekend** (Sat + Sun, 3 chapters of 35-45 min). HR delta over
-baseline is drawn from 4-36 bpm (the range the real watch logged) for all three, so the comparison is cadence only. Each session is
+**3x/week** (Mon/Wed/Fri, 45 min), **2x/week** (a walker: Tuesday and Saturday, one walk of 30-50
+min; added 2026-12-28), **Weekend** (Sat + Sun, 3 chapters of 35-45 min). HR delta over
+baseline is drawn from 4-36 bpm (the range the real watch logged) for all four, so the comparison is cadence only. Each session is
 an open followed by one chapter; the sim confirms a ready evolution at the next open.
 
 ```
-| Band | Name      | XP needed | Daily     | 3x/week   | Weekend   |
-|------|-----------|-----------|-----------|-----------|-----------|
-|    1 | Sprout    |       100 | day 3     | day 3     | day 7     |
-|    2 | Trainee   |       320 | day 9     | day 12    | day 14    |
-|    3 | Athlete*  |       660 | day 18    | day 24    | day 34    |
-|    4 | Veteran   |      1120 | day 29    | day 43    | day 49    |
-|    5 | Ace       |      1700 | day 44    | day 64    | day 76    |
-|    6 | Legend*   |      2400 | day 61    | day 89    | day 105   |
-|    7 | Hero      |      3220 | day 82    | day 120   | -         |
-|    8 | Mythic    |      4160 | day 105   | -         | -         |
-|    9 | Mythic 2* |      5220 | -         | -         | -         |
+Full rate for the day's first 45 effort minutes, half to 90, a quarter after.
 
-| After 120 days | XP | Chapters | Active min | XP per active min | Stage |
+| Band | Name      | XP needed | Daily     | 3x/week   | 2x/week   | Weekend   |
+|------|-----------|-----------|-----------|-----------|-----------|-----------|
+|    1 | Sprout    |       100 | day 3     | day 3     | day 6     | day 6     |
+|    2 | Trainee   |       320 | day 9     | day 10    | day 20    | day 14    |
+|    3 | Athlete*  |       660 | day 17    | day 22    | day 41    | day 27    |
+|    4 | Veteran   |      1120 | day 28    | day 38    | day 65    | day 42    |
+|    5 | Ace       |      1700 | day 42    | day 57    | day 93    | day 63    |
+|    6 | Legend*   |      2400 | day 59    | day 80    | day 132   | day 90    |
+|    7 | Hero      |      3220 | day 79    | day 106   | day 174   | day 119   |
+|    8 | Mythic    |      4160 | day 101   | day 136   | -         | day 153   |
+|    9 | Mythic 2* |      5220 | day 127   | day 173   | -         | -         |
+
+| After 180 days | XP | Chapters | Active min | XP per active min | Stage |
 |----------------|----|----------|------------|-------------------|-------|
-| Daily | 4787 | 120 | 3018 | 1.59 | 8 Mythic |
-| 3x/week | 3255 | 52 | 2340 | 1.39 | 7 Hero |
-| Weekend | 2800 | 102 | 4106 | 0.68 | 6 Legend |
+| Daily | 7387 | 180 | 4481 | 1.65 | 10 Mythic 3 |
+| 3x/week | 5501 | 78 | 3510 | 1.57 | 9 Mythic 2 |
+| 2x/week | 3317 | 51 | 2011 | 1.65 | 7 Hero |
+| Weekend | 4873 | 150 | 5992 | 0.81 | 8 Mythic |
 ```
 
 Weekly mood at a noon look (avg/min), warmth and shields at week end:
 
 ```
-| Week | Daily mood warm sh     | 3x/week mood warm sh   | Weekend mood warm sh   |
-|------|------------------------|------------------------|------------------------|
-|    1 |  67/58   100  1        |  63/54    65  0        |  71/51    50  0        |
-|    2 |  78/77   100  2        |  70/64   100  1        |  76/65    60  0        |
-|    3 |  78/78   100  2        |  71/68   100  0        |  76/66    68  1        |
-|    4 |  78/78   100  2        |  71/68   100  1        |  76/67    84  0        |
-|    5 |  78/78   100  2        |  71/68   100  1        |  77/70    92  1        |
-|    6 |  78/78   100  2        |  71/68   100  0        |  78/70   100  0        |
-|  ... (weeks 7-17 repeat week 6 within 1 point; shields cycle 0/1 for 3x/week and Weekend)
-|  18* |  78/78   100  2        |  70/70   100  0        |  84/84   100  0        |
+| Week | Daily mood warm sh     | 3x/week mood warm sh   | 2x/week mood warm sh   | Weekend mood warm sh   |
+|------|------------------------|------------------------|------------------------|------------------------|
+|    1 |  67/58   100  1        |  63/54    65  0        |  61/51    45  0        |  71/51    50  0        |
+|    2 |  78/77   100  2        |  70/64   100  1        |  68/60    61  0        |  76/65    60  0        |
+|    3 |  78/78   100  2        |  71/68   100  0        |  69/62    85  0        |  76/66    68  1        |
+|    4 |  78/78   100  2        |  71/68   100  1        |  70/65   100  0        |  76/67    84  0        |
+|    5 |  78/78   100  2        |  71/68   100  1        |  71/67   100  1        |  77/70    92  1        |
+|    6 |  78/78   100  2        |  71/68   100  0        |  71/67   100  0        |  78/70   100  0        |
+|  ... (weeks 7-25 repeat week 6; a shield comes and goes for everyone but Daily)
 ```
 
 What the sim says:
 
-- **Everyone reaches the first evolution in about a month** (day 18 / 24 / 34) and keeps growing; no
-  pattern stalls.
-- **Mood never dips below 51** for any user in 120 days; the floor of 35 is never touched in normal
-  play. The weekend user sees a reunion every Saturday and the 3x/week user every Monday, which
-  reads as sunny returns, not lapses.
-- **The taper is strong.** The weekend user trains the most minutes (4106) but earns the least per
-  minute (0.70 vs 1.64). That is `05-progression.md:220-221` working as written ("daily beats
-  binge"), but the project still needs to decide whether the 0.25 floor rate is too steep (§9).
-- **Warmth saturates.** All three patterns reach "in the zone" (100) within six weeks, because
+- **Everyone reaches the first evolution within six weeks** (day 17 / 22 / 41 / 27) and keeps
+  growing; no pattern stalls.
+- **Mood never dips below 51** for any user in 180 days; the floor of 35 is never touched in normal
+  play. The 2x/week and weekend users see a reunion at every session and the 3x/week user every
+  Monday, which reads as sunny returns, not lapses.
+- **The taper still favors showing up often, less steeply than it did.** The weekend user trains
+  the most minutes (5992) and earns the least per minute (0.81 against 1.65; it was 0.69 against
+  1.59 with the 30-minute window).
+- **A twice-a-week walker earns as much per minute as a daily user** (1.65), because every one of
+  their sessions is a first-of-day and a reunion. They simply put in fewer minutes, so the bands
+  come four to six weeks apart after the first evolution (days 41, 65, 93, 132).
+- **Warmth saturates.** All four patterns reach "in the zone" (100) within six weeks, because
   gains outrun the gentle drift. That is gain-framed, but it means warmth stops distinguishing
   patterns. Tune in the sandbox if it should.
+
+### 7.1 The daily window: 45 minutes (settled 2026-12-28)
+
+The same sim at both windows, days to each evolution:
+
+| Window (full / half) | Daily | 3x/week | 2x/week | Weekend |
+|---|---|---|---|---|
+| 30 / 60 | 18, 61, 132 | 24, 89, - | 41, 142, - | 34, 105, - |
+| 45 / 90 | 17, 59, 127 | 22, 80, 173 | 41, 132, - | 27, 90, - |
+
+A daily 20-30 minute user is unmoved, which is the point of the taper: nothing new to grind for.
+A single ordinary session of 45-60 minutes is now counted nearly in full, where the 30-minute
+window halved its last third. The today card's goal stays at 30 effort minutes: the goal is what
+a day is asked for, the window is how long it keeps paying in full. Lifetime XP is stored, so no
+friend moved when the window changed.
+
+### 7.2 Between evolutions
+
+The window is not what a twice-a-week walker waits on: 30 or 45, their bands land on days 41, 65,
+93 and 132. The band ladder is sized for a daily user, and making it shorter would rush that user
+through it. What fills the gap is things that happen on the walker's own scale, none of which
+are stored bars or can be lost:
+
+| What | How often at two walks a week | Since |
+|---|---|---|
+| A band | every 4 to 6 weeks | 0.8.0 |
+| A trail landmark, said on the walk's result card (`WE MADE IT!`) | 1K, 5K, 10K, half and marathon in the first 7 weeks, then a club every 10 km or 10 miles: about every 2 to 3 weeks | said out loud, and a club every 10, since 0.16.0 |
+| Every fifth day with effort in it, said on that day's reward card | every 2 to 3 weeks | 0.16.0 |
+
+Until 0.16.0 the clubs past the marathon were 50 km or 50 miles apart (most of a year at this
+pace) and reaching a landmark changed only the trail card's `next:` line.
 
 ---
 
@@ -384,7 +423,7 @@ thresholds, a new `XP_MAX` (about 5000 to show bands 0-8), the slider max, and r
 | 1 | Stats: 4 or 5 bars? | Neither: 0 stored bars, 3 derived readouts (§1) | 4 for the MVP: the 3 readouts + a care-only "cozy" readout |
 | 2 | Generic effort gated? | Ungated floor; ladder = naming / reps / tempo (§8) | Keep `04`'s squats-first order and the `progression.js` gate (conflicts with README and 08) |
 | 3 | Shields: a power or built in? | Grace day built in for everyone; shields earned by active days, not by an XP band | `05-progression.md:128` and `progression.js:33` treat streak shields as a functional power unlocked at a band (900 XP in the sandbox) |
-| 4 | Taper strength | 1.0 / 0.5 / 0.25 at 30 / 60 effort min | A gentler floor (0.4) so weekend users are not at 0.70 XP per minute |
+| 4 | Taper strength | **Settled 2026-12-28 (§7.1):** 1.0 / 0.5 / 0.25 at 45 / 90 effort min (30 / 60 until Friend 0.16.0) | A gentler floor (0.4), still open: weekend users are at 0.81 XP per minute |
 | 5 | Effort level flames | 1.0 / 1.25 / 1.5 by HR delta, shown on the card | Pure minutes, no level (simplest; loses "that was hard" recognition) |
 | 6 | Pause and reunion threshold | 48 h for both | 72 h, so a normal weekend off is not a "reunion" |
 | 7 | Evolution spacing | every 3rd band; 7-day / 30-day age gates | every 4th band (fewer Layer A choices) |

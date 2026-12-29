@@ -1,6 +1,12 @@
 # Friend (formerly Wrist Diary)
 
-> **For the home PC: 0.15.0 needs a build, and it is the first one for two watches.** The
+> **For the home PC: 0.16.0, 0.15.0 and 0.14.0 are all unbuilt; one build covers them.**
+> 0.16.0 is the smallest (see Versions): one new accessor in `FriendPet.mc`
+> (`activeDays`), two changed constants, and in the view `effortDaysToMark`, `mTrailReached`
+> and a few changed lines in `walkKept`, `drawReward` and `drawWalkResultScreen`. Nothing in
+> it is a new kind of call.
+>
+> **0.15.0 is the first build for two watches.** The
 > manifest now lists `vivoactive6` beside `fr265`, so `scripts/home-verify.ps1` builds both.
 > 0.15.0 changes how input arrives (see 0.15.0 under Versions), so the FR265 needs a look
 > too, not only the new watch. Written with no SDK; what only a compiler and a wrist can say:
@@ -91,7 +97,7 @@ installing it replaces that prototype instead of adding another app slot.
 
 ## Versions
 
-Friend uses `major.minor.patch` versions. The current version is `0.15.0`, shown beside `FRIEND`
+Friend uses `major.minor.patch` versions. The current version is `0.16.0`, shown beside `FRIEND`
 at the top of the DEBUG DATA card (Up once from home) and included in every export marker. The earlier unlabelled first
 dogfood build is treated as `0.1.0`. A `0.3.1` export may appear in old logs: it was a local
 build that never reached git, and `0.4.0` was built on `0.3.0` instead. Increase the patch number for fixes, minor for compatible
@@ -124,6 +130,28 @@ and changes nothing stored. The DEBUG DATA card still works for an export mid-se
 closed can show whether the close followed a hide that never got its show back. The 2026-10-31
 [field log](../../field-logs/2026-10-31_friend-export.md) counted 3 hides in each such session and
 could say no more. No stored data or export format change.
+
+**0.16.0 -- More to notice between evolutions (unbuilt):** the band ladder is sized for
+someone who shows up daily. The pacing sim gained a twice-a-week walker
+(`scripts/pet-pacing-sim.ps1`), and for them the bands land on days 41, 65, 93 and 132: a
+month or more with nothing new after the first evolution. Three changes, none of which
+touches a stored number:
+
+- **Trail landmarks are said out loud.** A walk that carries the trail past its landmark ends
+  on `WE MADE IT!` with the landmark's name, where it used to change only the trail card's
+  `next:` line.
+- **Past the marathon there is a club every 10 km, or every 10 miles** on a watch set to
+  miles, where there was one every 50. At two walks a week that is one every two or three
+  weeks.
+- **Every fifth day with effort in it** is said on that day's reward card (`25 days of
+  effort!`, in place of the voice's line).
+
+And the daily window is wider: effort is paid in full for the day's first **45** effort
+minutes and at half to 90 (30 and 60 before). One ordinary 45 to 60 minute session is now
+counted nearly in full; a daily 20 to 30 minute habit earns what it did. Why, with the
+numbers: `garmin-pet/12-pet-state-and-economy.md` §7.1 and §7.2. The today card's goal is
+still 30 minutes. Lifetime XP is stored, so no friend moves; a trail already past the
+marathon gets a nearer next landmark.
 
 **0.15.0 -- A watch with two buttons (unbuilt):** Friend was written on a watch with five
 buttons, and every hint named them. The Vivoactive 6 has a touch screen, an upper button and
