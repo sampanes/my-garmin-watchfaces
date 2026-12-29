@@ -61,7 +61,7 @@ for ($i = 0; $i -lt 20 -and -not (Test-Path -LiteralPath $txtPath); $i += 1) {
     Start-Sleep -Milliseconds 500
 }
 if (-not (Test-Path -LiteralPath $txtPath)) {
-    throw "Friend's log was not found. Open Friend, use Up/Down to DEBUG DATA, press START, then reconnect."
+    throw "Friend's log was not found. Open Friend and leave it with Back (every exit writes an export), then reconnect."
 }
 
 . (Join-Path $PSScriptRoot "friend-export.ps1")
@@ -73,7 +73,7 @@ $allLines += Get-Content -LiteralPath $txtPath
 
 $block = Get-FriendExportBlock $allLines
 if (-not $block) {
-    throw "No complete Friend export was found. Open Friend, use Up/Down to DEBUG DATA, press START, and reconnect."
+    throw "No complete Friend export was found. Open Friend and leave it with Back (every exit writes an export), then reconnect."
 }
 $exportMarker = $block[0] -split ","
 $schemaVersion = if ($exportMarker.Count -ge 2) { $exportMarker[1] } else { "unknown" }
@@ -105,6 +105,11 @@ if ($pet) {
     # pet.json is the whole friend: friend-adopt.ps1 can bring it back from this file.
     if ($look) { $pet | Add-Member -NotePropertyName emblem -NotePropertyValue $look.emblem }
     $pet | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outDir "pet.json")
+}
+if ($look -and $null -ne $look.swipes) {
+    # Which hints Friend chose for this watch: see readInputStyle in WristDiaryView.mc.
+    $style = if ($look.swipes -eq 1) { "swipe and tap (no Up/Down buttons)" } else { "buttons" }
+    Write-Host "[controls] Friend drives this watch by: $style"
 }
 $offers = @(Read-FriendOffers $block)
 $offers | Export-Csv (Join-Path $outDir "offers.csv") -NoTypeInformation

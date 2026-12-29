@@ -33,6 +33,8 @@ FONT_PX = {FONT_XTINY: 26, FONT_TINY: 31, FONT_SMALL: 35, FONT_MEDIUM: 41,
 JUST_CENTER, JUST_LEFT, JUST_RIGHT = 1, 2, 0
 ARC_CCW = 0
 OVERFLOWS = []    # lines no font could fit, as (text, y, width, room)
+SIZE = 416        # the screen being drawn: 416 the FR265, 390 the Vivoactive 6
+SWIPES = False    # the view's mSwipes for every state that does not set it
 
 WHITE = 0xFFFFFF
 LT_GRAY = 0xAAAAAA
@@ -69,7 +71,8 @@ def load_font(px):
 class Dc:
     """The slice of Toybox.Graphics.Dc that Friend uses."""
 
-    def __init__(self, size=416):
+    def __init__(self, size=None):
+        size = SIZE if size is None else size
         self.size = size
         self.img = Image.new("RGB", (size * SS, size * SS), (0, 0, 0))
         self.d = ImageDraw.Draw(self.img)
@@ -1065,7 +1068,7 @@ C_ORANGE = 0xFFB15C
 (SCREEN_HOME, SCREEN_WALK, SCREEN_END_WALK, SCREEN_WALK_RESULT, SCREEN_EXPORT,
  SCREEN_TODAY, SCREEN_GROWTH, SCREEN_TRAIL, SCREEN_EGG, SCREEN_HATCHING, SCREEN_VOICE,
  SCREEN_REWARD, SCREEN_GREW, SCREEN_EVOLVE, SCREEN_EVOLVE_CONFIRM,
- SCREEN_EMBLEM, SCREEN_WALK_OFFER, SCREEN_WORKOUT_OFFER) = range(18)
+ SCREEN_EMBLEM, SCREEN_WALK_OFFER, SCREEN_WORKOUT_OFFER, SCREEN_LEAVE) = range(19)
 
 VOICE_NAMES = ["DRILL SGT", "CHEERLEADER", "DEADPAN", "ZEN"]
 VOICE_SAMPLES = ["Sup. Let's go.", "You've got this!!", "Oh. We're doing this.",
@@ -1223,7 +1226,7 @@ class WalkStub:
 
 
 class FriendView:
-    APP_VERSION = "0.14.0"
+    APP_VERSION = "0.15.0"
 
     def __init__(self, **kw):
         self.mArt = FriendArt()
@@ -1240,6 +1243,7 @@ class FriendView:
         self.mWalkBackfill = 0
         self.mWalkBackfillShown = 0
         self.mWorkoutStrength = False
+        self.mSwipes = SWIPES           # a watch with no Up/Down buttons
         self.mPendingFlames = 0
         self.mHeartRate = 72
         self.mBaselineAvg = 67
@@ -1372,6 +1376,25 @@ class FriendView:
         dc.drawArc(center, div(dc.getHeight(), 2), center - 6, ARC_CCW, 22, 42)
 
     # ---- words (same as the view) -------------------------------------------
+    def smallDrop(self, dc):
+        drop = div(416 - dc.getHeight(), 2)
+        return drop if drop > 0 else 0
+
+    def startWord(self):
+        return "PRESS" if self.mSwipes else "START"
+
+    def tapWord(self):
+        return "TAP" if self.mSwipes else "START"
+
+    def pageWord(self):
+        return "SWIPE" if self.mSwipes else "UP/DOWN"
+
+    def upWord(self):
+        return "SWIPE" if self.mSwipes else "UP"
+
+    def menuWord(self):
+        return "HOLD" if self.mSwipes else "MENU"
+
     def bandName(self, band):
         names = ["HATCHLING", "SPROUT", "TRAINEE", "ATHLETE", "VETERAN", "ACE",
                  "LEGEND", "HERO", "MYTHIC"]
@@ -1466,7 +1489,8 @@ class FriendView:
     def petDebugText(self):
         if not self.mPet.exists():
             return "NO PET YET"
-        return "XP " + str(self.mPet.xp()) + "  B" + str(self.mBand) + "  M" + str(self.mMood)
+        return "XP " + str(self.mPet.xp()) + "  B" + str(self.mBand) + "  M" + \
+            str(self.mMood) + ("  SW" if self.mSwipes else "  BT")
 
     def effortCountText(self):
         count = self.mPet.memories()
@@ -1476,7 +1500,7 @@ class FriendView:
         if hatch:
             return self.effortCountText()
         if self.mEvoReady:
-            return "START evolve" if self.mOffersEvolve else "ready to evolve!"
+            return self.tapWord() + " evolve" if self.mOffersEvolve else "ready to evolve!"
         minutes = div(self.mPet.owedSeconds() + 30, 60)
         if minutes < 1:
             minutes = 1
@@ -1495,6 +1519,8 @@ class FriendView:
             self.drawWalkOffer(dc)
         elif screen == SCREEN_WORKOUT_OFFER:
             self.drawWorkoutOffer(dc)
+        elif screen == SCREEN_LEAVE:
+            self.drawLeave(dc)
         elif screen == SCREEN_END_WALK:
             self.drawEndWalkScreen(dc)
         elif screen == SCREEN_WALK_RESULT:
@@ -1553,9 +1579,24 @@ class FriendView:
         info = self.bandName(self.mBand) + "  " + str(self.mPet.xp() + self.mPending) + "/" + \
             str(self.mPet.bandThreshold(self.mBand + 1))
         self.drawCenteredLine(dc, centerX, div(height * 85, 100), info, LT_GRAY, [FONT_XTINY])
-        self.drawCenteredLine(dc, centerX, div(height * 92, 100), "START walk", DK_GRAY,
+        self.drawCenteredLine(dc, centerX, div(height * 92, 100), self.startWord() + " walk", DK_GRAY,
                               [FONT_XTINY])
         self.drawStartHint(dc)
+
+    def drawLeave(self, dc):
+        height = dc.getHeight()
+        centerX = div(dc.getWidth(), 2)
+        self.drawCenteredLine(dc, centerX, div(height * 10, 100), self.clockText(), WHITE,
+                              [FONT_SMALL, FONT_TINY])
+        self.drawPet(dc, centerX, div(height * 42, 100), 60, FACE_FAIR, POSE_IDLE)
+        self.drawCenteredLine(dc, centerX, div(height * 52, 100), "LEAVING?", C_GOLD,
+                              [FONT_MEDIUM, FONT_SMALL])
+        self.drawCenteredLine(dc, centerX, div(height * 64, 100), "I'm still counting.",
+                              LT_GRAY, [FONT_TINY, FONT_XTINY])
+        self.drawCenteredLine(dc, centerX, div(height * 76, 100), "BACK leave", C_MINT,
+                              [FONT_SMALL, FONT_TINY])
+        self.drawCenteredLine(dc, centerX, div(height * 87, 100), self.tapWord() + " stay",
+                              LT_GRAY, [FONT_XTINY])
 
     def drawPulseRow(self, dc, centerX, y):
         text = str(self.mHeartRate) if self.mHeartRate >= 0 else "--"
@@ -1678,7 +1719,7 @@ class FriendView:
                               self.effortCountText(), LT_GRAY,
                               [FONT_XTINY])
         if self.mEvoReady:
-            self.drawCenteredLine(dc, centerX, div(height * 90, 100), "START evolve", C_MINT,
+            self.drawCenteredLine(dc, centerX, div(height * 90, 100), self.tapWord() + " evolve", C_MINT,
                                   [FONT_XTINY])
             self.drawStartHint(dc)
         else:
@@ -1728,7 +1769,7 @@ class FriendView:
                               "next: " + self.goalName(goal), C_GOLD, [FONT_TINY, FONT_XTINY])
         self.drawCenteredLine(dc, centerX, div(height * 80, 100),
                               self.kmText(goal - meters) + " to go", LT_GRAY, [FONT_XTINY])
-        self.drawCenteredLine(dc, centerX, div(height * 90, 100), "START walk", DK_GRAY,
+        self.drawCenteredLine(dc, centerX, div(height * 90, 100), self.startWord() + " walk", DK_GRAY,
                               [FONT_XTINY])
         self.drawStartHint(dc)
 
@@ -1787,7 +1828,7 @@ class FriendView:
                               "new: " + self.unlockWords(self.mBand), C_GOLD,
                               [FONT_TINY, FONT_XTINY])
         self.drawCenteredLine(dc, centerX, div(height * 86, 100),
-                              "START evolve" if self.mOffersEvolve else "START continue",
+                              self.tapWord() + " evolve" if self.mOffersEvolve else self.tapWord() + " continue",
                               DK_GRAY, [FONT_XTINY])
         self.drawStartHint(dc)
 
@@ -1814,10 +1855,10 @@ class FriendView:
                               self.paletteName(self.mPickPal), self.mArt.bodyColor(),
                               [FONT_SMALL, FONT_TINY])
         if not hatching:
-            self.drawCenteredLine(dc, centerX, div(height * 77, 100), "UP/DOWN color", LT_GRAY,
+            self.drawCenteredLine(dc, centerX, div(height * 77, 100), self.pageWord() + " color", LT_GRAY,
                                   [FONT_XTINY])
             self.drawCenteredLine(dc, centerX, div(height * 86, 100),
-                                  "START next" if self.mRepick else "START hatch", C_MINT,
+                                  self.tapWord() + " next" if self.mRepick else self.tapWord() + " hatch", C_MINT,
                                   [FONT_TINY, FONT_XTINY])
             self.drawStartHint(dc)
 
@@ -1833,18 +1874,19 @@ class FriendView:
         else:
             self.mArt.setLook(stage, 0, 0, 0, self.mPickPal)
         self.mArt.setPose(FACE_SUNNY, POSE_IDLE, self.mFrame)
-        self.drawCenteredLine(dc, centerX, div(height * 10, 100), "HOW DO I TALK?", C_GOLD,
+        self.drawCenteredLine(dc, centerX, div(height * 11, 100), "HOW DO I TALK?", C_GOLD,
                               [FONT_XTINY])
-        self.mArt.drawStanding(dc, centerX, div(height * 40, 100), 62 if self.mRepick else 80)
+        self.mArt.drawStanding(dc, centerX, div(height * 40, 100) + self.smallDrop(dc),
+                               62 if self.mRepick else 80)
         self.drawCenteredLine(dc, centerX, div(height * 51, 100), VOICE_NAMES[self.mPickVoice],
                               WHITE, [FONT_MEDIUM, FONT_SMALL])
         self.drawCenteredLine(dc, centerX, div(height * 62, 100),
                               VOICE_SAMPLES[self.mPickVoice], C_MINT, [FONT_TINY, FONT_XTINY])
-        self.drawCenteredLine(dc, centerX, div(height * 75, 100), "UP/DOWN voice", LT_GRAY,
+        self.drawCenteredLine(dc, centerX, div(height * 75, 100), self.pageWord() + " voice", LT_GRAY,
                               [FONT_XTINY])
         self.drawCenteredLine(dc, centerX, div(height * 85, 100),
-                              "START next" if (self.mRepick and self.mBand >= 1)
-                              else "START keep", C_MINT, [FONT_TINY, FONT_XTINY])
+                              self.tapWord() + " next" if (self.mRepick and self.mBand >= 1)
+                              else self.tapWord() + " keep", C_MINT, [FONT_TINY, FONT_XTINY])
         self.drawStartHint(dc)
 
     def drawEmblemScreen(self, dc):
@@ -1860,9 +1902,9 @@ class FriendView:
         self.drawCenteredLine(dc, centerX, div(height * 62, 100),
                               self.emblemName(self.mPickEmblem), WHITE,
                               [FONT_MEDIUM, FONT_SMALL])
-        self.drawCenteredLine(dc, centerX, div(height * 74, 100), "UP/DOWN badge", LT_GRAY,
+        self.drawCenteredLine(dc, centerX, div(height * 74, 100), self.pageWord() + " badge", LT_GRAY,
                               [FONT_XTINY])
-        self.drawCenteredLine(dc, centerX, div(height * 84, 100), "START keep", C_MINT,
+        self.drawCenteredLine(dc, centerX, div(height * 84, 100), self.tapWord() + " keep", C_MINT,
                               [FONT_TINY, FONT_XTINY])
         self.drawStartHint(dc)
 
@@ -1879,21 +1921,21 @@ class FriendView:
                           self.mPet.palette())
         self.mArt.setEmblem(self.mPet.emblem(), self.mEmblemLevel())
         self.mArt.setPose(FACE_SUNNY, POSE_IDLE, self.mFrame)
-        self.drawCenteredLine(dc, centerX, div(height * 10, 100),
+        self.drawCenteredLine(dc, centerX, div(height * 11, 100),
                               "KEEP FOREVER?" if confirm else "WHO WILL I BE?", C_GOLD,
                               [FONT_XTINY])
-        self.mArt.drawStanding(dc, centerX, div(height * 53, 100), 82)
+        self.mArt.drawStanding(dc, centerX, div(height * 53, 100) + div(self.smallDrop(dc), 2), 82)
         self.drawCenteredLine(dc, centerX, div(height * 61, 100), self.formName(self.mPickForm),
                               WHITE, [FONT_MEDIUM, FONT_SMALL])
         if confirm:
-            self.drawCenteredLine(dc, centerX, div(height * 73, 100), "START yes", C_MINT,
+            self.drawCenteredLine(dc, centerX, div(height * 73, 100), self.startWord() + " yes", C_MINT,
                                   [FONT_TINY])
             self.drawCenteredLine(dc, centerX, div(height * 83, 100), "BACK look again", LT_GRAY,
                                   [FONT_XTINY])
         else:
-            self.drawCenteredLine(dc, centerX, div(height * 73, 100), "UP/DOWN look", LT_GRAY,
+            self.drawCenteredLine(dc, centerX, div(height * 73, 100), self.pageWord() + " look", LT_GRAY,
                                   [FONT_XTINY])
-            self.drawCenteredLine(dc, centerX, div(height * 83, 100), "START choose", C_MINT,
+            self.drawCenteredLine(dc, centerX, div(height * 83, 100), self.tapWord() + " choose", C_MINT,
                                   [FONT_TINY, FONT_XTINY])
         self.drawStartHint(dc)
 
@@ -1921,10 +1963,10 @@ class FriendView:
         hr = str(self.mHeartRate) if self.mHeartRate > 0 else "--"
         self.drawCenteredLine(dc, centerX, div(height * 79, 100),
                               ("HR " + hr if indoor else self.walkDistanceText() + "   HR " + hr)
-                              if recording else "UP gym workout", LT_GRAY,
+                              if recording else self.upWord() + " gym workout", LT_GRAY,
                               [FONT_SMALL, FONT_TINY, FONT_XTINY])
         self.drawCenteredLine(dc, centerX, div(height * 89, 100),
-                              "START finish" if recording else "START walk",
+                              self.startWord() + " finish" if recording else self.startWord() + " walk",
                               LT_GRAY, [FONT_XTINY])
         self.drawStartHint(dc)
 
@@ -1939,9 +1981,9 @@ class FriendView:
         self.drawCenteredLine(dc, centerX, div(height * 60, 100),
                               "< STRENGTH >" if self.mWorkoutStrength else "< CARDIO >", C_MINT,
                               [FONT_MEDIUM, FONT_SMALL])
-        self.drawCenteredLine(dc, centerX, div(height * 70, 100), "UP/DOWN choose", LT_GRAY,
+        self.drawCenteredLine(dc, centerX, div(height * 70, 100), self.pageWord() + " choose", LT_GRAY,
                               [FONT_TINY, FONT_XTINY])
-        self.drawCenteredLine(dc, centerX, div(height * 80, 100), "START record", C_MINT,
+        self.drawCenteredLine(dc, centerX, div(height * 80, 100), self.startWord() + " record", C_MINT,
                               [FONT_SMALL, FONT_TINY])
         self.drawCenteredLine(dc, centerX, div(height * 90, 100), "BACK not now", LT_GRAY,
                               [FONT_XTINY])
@@ -1961,7 +2003,7 @@ class FriendView:
         self.drawCenteredLine(dc, centerX, div(height * 62, 100),
                               str(minutes) + " min so far", LT_GRAY,
                               [FONT_TINY, FONT_XTINY])
-        self.drawCenteredLine(dc, centerX, div(height * 74, 100), "START record", C_MINT,
+        self.drawCenteredLine(dc, centerX, div(height * 74, 100), self.startWord() + " record", C_MINT,
                               [FONT_SMALL, FONT_TINY])
         self.drawCenteredLine(dc, centerX, div(height * 86, 100), "BACK not now", LT_GRAY,
                               [FONT_XTINY])
@@ -1981,7 +2023,7 @@ class FriendView:
                               "Walk too short" if tooShort else "Still recording",
                               C_GOLD, [FONT_SMALL, FONT_TINY])
         self.drawCenteredLine(dc, centerX, div(height * 80, 100),
-                              "START discard" if tooShort else "START save", C_MINT,
+                              self.startWord() + " discard" if tooShort else self.startWord() + " save", C_MINT,
                               [FONT_SMALL, FONT_TINY])
         self.drawCenteredLine(dc, centerX, div(height * 90, 100),
                               "BACK resume",
@@ -2020,7 +2062,7 @@ class FriendView:
                               [FONT_SMALL, FONT_TINY])
         self.drawCenteredLine(dc, centerX, div(height * 78, 100), detail, LT_GRAY,
                               [FONT_SMALL, FONT_TINY, FONT_XTINY])
-        self.drawCenteredLine(dc, centerX, div(height * 90, 100), "START home", LT_GRAY,
+        self.drawCenteredLine(dc, centerX, div(height * 90, 100), self.tapWord() + " home", LT_GRAY,
                               [FONT_XTINY])
         self.drawStartHint(dc)
 
@@ -2038,10 +2080,10 @@ class FriendView:
         self.drawCenteredLine(dc, centerX, div(height * 65, 100), self.petDebugText(), LT_GRAY,
                               [FONT_TINY, FONT_XTINY])
         self.drawCenteredLine(dc, centerX, div(height * 76, 100),
-                              "EXPORTED" if exported else "START export",
+                              "EXPORTED" if exported else self.startWord() + " export",
                               C_MINT if exported else LT_GRAY, [FONT_SMALL, FONT_TINY])
         self.drawCenteredLine(dc, centerX, div(height * 87, 100),
-                              "MENU new look" if self.mPet.exists() else "BACK egg", DK_GRAY,
+                              self.menuWord() + " new look" if self.mPet.exists() else "BACK egg", DK_GRAY,
                               [FONT_XTINY])
         self.drawStartHint(dc)
 
@@ -2056,7 +2098,7 @@ def render(**state):
 
 
 def sheet(cells, columns, path):
-    cell = 416
+    cell = SIZE
     label = 30
     rows = (len(cells) + columns - 1) // columns
     out = Image.new("RGB", (columns * cell, rows * (cell + label)), (24, 24, 28))
@@ -2068,6 +2110,8 @@ def sheet(cells, columns, path):
         out.paste(img, (x, y))
         d.text((x + cell // 2, y + cell + label // 2), title, font=font,
                fill=(200, 200, 200), anchor="mm")
+    if path is None:
+        return
     out.save(path)
     print("[wrote]", path)
 
@@ -2076,8 +2120,67 @@ def band_xp(band, extra=40):
     return PetStub().bandThreshold(band) + extra
 
 
+def sheet_path(out, name):
+    return None if out is None else os.path.join(out, name)
+
+
+def write_touch_sheet(out):
+    """The cards a watch with no Up/Down buttons words differently, at its size."""
+    global SIZE, SWIPES
+    keep = (SIZE, SWIPES)
+    SIZE, SWIPES = 390, True
+    try:
+        egg = PetStub(alive=False)
+        cells = [
+            ("first open: tap hatches", render(mScreen=SCREEN_EGG, mPet=egg)),
+            ("voice pick", render(mScreen=SCREEN_VOICE, mPet=egg, mPickPal=1, mPickVoice=1)),
+            ("home", render()),
+            ("home, in an effort", render(
+                face=FACE_EFFORT, pose=POSE_RUN, line="Now we're working.", mHeartRate=108,
+                mChapterActive=True, mPendingFlames=2, mPending=23, mFrame=1)),
+            ("Back in an effort: it asks", render(mScreen=SCREEN_LEAVE, mChapterActive=True)),
+            ("walking? (asked once)", render(mScreen=SCREEN_WALK_OFFER, mFrame=1)),
+            ("working out?", render(mScreen=SCREEN_WORKOUT_OFFER)),
+            ("walk: ready", render(mScreen=SCREEN_WALK,
+                                   mWalk=WalkStub(recording=False, seconds=0, meters=0))),
+            ("walk: recording", render(mScreen=SCREEN_WALK, line="Let's wander.",
+                                       mHeartRate=96, mFrame=1)),
+            ("end walk?", render(mScreen=SCREEN_END_WALK)),
+            ("walk saved: tap goes home", render(
+                mScreen=SCREEN_WALK_RESULT, mFrame=3, mPet=PetStub(trail_m=2204, trail_walks=2))),
+            ("Back after a session", render(
+                mScreen=SCREEN_REWARD, mFrame=3, rewardLine="Not bad.",
+                mPet=PetStub(xp_=409, owed_points=37, owed_flames=2))),
+            ("evolution ready", render(line="SWIPE UP twice to evolve", mEvoReady=True)),
+            ("card: growing, ready", render(
+                mScreen=SCREEN_GROWTH, mEvoReady=True, mPet=PetStub(xp_=702))),
+            ("evolve: tap chooses", render(mScreen=SCREEN_EVOLVE, mPickForm=FORM_WILD)),
+            ("evolve: the button confirms", render(
+                mScreen=SCREEN_EVOLVE_CONFIRM, mPickForm=FORM_WILD)),
+            ("debug card (touch and hold)", render(mScreen=SCREEN_EXPORT)),
+        ]
+        sheet(cells, 6, os.path.join(out, "12-touch.png"))
+    finally:
+        SIZE, SWIPES = keep
+
+
+def check_small():
+    """Draw every sheet again at the Vivoactive's size and wording, keeping
+    nothing: only the lines that would not fit are wanted."""
+    global SIZE, SWIPES
+    keep = (SIZE, SWIPES)
+    before = len(OVERFLOWS)
+    SIZE, SWIPES = 390, True
+    try:
+        write_sheets(None)
+    finally:
+        SIZE, SWIPES = keep
+    return OVERFLOWS[before:]
+
+
 def write_sheets(out):
-    os.makedirs(out, exist_ok=True)
+    if out is not None:
+        os.makedirs(out, exist_ok=True)
 
     # 1. The friend itself: every stage and evolved form.
     cells = []
@@ -2094,7 +2197,7 @@ def write_sheets(out):
             mBand=band, face=face, line="I'm here.",
             mMood=90 if face == FACE_RADIANT else 78,
             mPet=PetStub(xp_=band_xp(band), form_=form, evos_=evos))))
-    sheet(cells, 4, os.path.join(out, "1-stages.png"))
+    sheet(cells, 4, sheet_path(out, "1-stages.png"))
 
     # 2. Home: the pet this watch's own chapters hatch (band 2, 372 XP).
     cells = [
@@ -2118,7 +2221,7 @@ def write_sheets(out):
         ("export complete", render(line="Data exported.")),
         ("evolution ready", render(line="DOWN twice to evolve", mEvoReady=True)),
     ]
-    sheet(cells, 4, os.path.join(out, "2-home.png"))
+    sheet(cells, 4, sheet_path(out, "2-home.png"))
 
     # 3. Emotes (a tap pets the friend) and the run cycle.
     cells = []
@@ -2132,7 +2235,7 @@ def write_sheets(out):
             cells.append((title + ", frame " + str(f), render(
                 mBand=band, face=face, pose=pose, mFrame=f, line="Hehe!! Again!",
                 mPet=PetStub(xp_=band_xp(band), evos_=1 if band >= 3 else 0, voice=1))))
-    sheet(cells, 5, os.path.join(out, "3-emotes.png"))
+    sheet(cells, 5, sheet_path(out, "3-emotes.png"))
 
     # 4. The card stack (Up/Down from home).
     cells = [
@@ -2155,7 +2258,7 @@ def write_sheets(out):
             mScreen=SCREEN_TRAIL, statute=False, mPet=PetStub(trail_m=1102, trail_walks=1))),
         ("card: debug data", render(mScreen=SCREEN_EXPORT)),
     ]
-    sheet(cells, 3, os.path.join(out, "4-cards.png"))
+    sheet(cells, 3, sheet_path(out, "4-cards.png"))
 
     # 5. Rewards.
     cells = [
@@ -2181,7 +2284,7 @@ def write_sheets(out):
             mScreen=SCREEN_REWARD, mFrame=3,
             mPet=PetStub(owed_points=372, owed_flames=0))),
     ]
-    sheet(cells, 3, os.path.join(out, "5-rewards.png"))
+    sheet(cells, 3, sheet_path(out, "5-rewards.png"))
 
     # 6. First run, and the evolution choice.
     egg = PetStub(alive=False)
@@ -2196,13 +2299,13 @@ def write_sheets(out):
         ("evolve: wild", render(mScreen=SCREEN_EVOLVE, mPickForm=FORM_WILD)),
         ("evolve: confirm", render(mScreen=SCREEN_EVOLVE_CONFIRM, mPickForm=FORM_WILD)),
     ]
-    sheet(cells, 4, os.path.join(out, "6-first-run.png"))
+    sheet(cells, 4, sheet_path(out, "6-first-run.png"))
 
     # 7. Colorways, and Friend Walk with the friend in it.
     cells = []
     for pal in range(len(PALETTES)):
         cells.append((PALETTE_NAMES[pal].lower(), render(mPet=PetStub(pal=pal), line="Hi!")))
-    sheet(cells, 6, os.path.join(out, "7-colors.png"))
+    sheet(cells, 6, sheet_path(out, "7-colors.png"))
     cells = [
         ("walk: ready", render(mScreen=SCREEN_WALK, mWalk=WalkStub(recording=False, seconds=0,
                                                                   meters=0))),
@@ -2227,7 +2330,7 @@ def write_sheets(out):
                                         mWalk=WalkStub(failed=True, saved=False,
                                                         error="GPS unavailable"))),
     ]
-    sheet(cells, 6, os.path.join(out, "8-walk.png"))
+    sheet(cells, 6, sheet_path(out, "8-walk.png"))
 
     cells = [
         ("cardio offer", render(mScreen=SCREEN_WORKOUT_OFFER)),
@@ -2246,7 +2349,7 @@ def write_sheets(out):
                                        mWalk=WalkStub(indoor=True, failed=True, saved=False,
                                                        error="Previous session open"))),
     ]
-    sheet(cells, 3, os.path.join(out, "11-workout.png"))
+    sheet(cells, 3, sheet_path(out, "11-workout.png"))
 
     # 9. The belly emblem: how bright it is follows warmth, and the pick screen.
     grown = dict(mBand=3, line="Hi!")
@@ -2273,7 +2376,7 @@ def write_sheets(out):
         cells.append((title, render(
             mScreen=SCREEN_EMBLEM, mRepick=True, mBand=3, mPickPal=pal, mPickEmblem=emblem,
             mPet=PetStub(xp_=band_xp(3), evos_=1, form_=form, pal=pal))))
-    sheet(cells, 4, os.path.join(out, "9-emblems.png"))
+    sheet(cells, 4, sheet_path(out, "9-emblems.png"))
 
     # 10. The faces: one face sheet serves every character and colorway.
     cells = []
@@ -2293,7 +2396,7 @@ def write_sheets(out):
             mMood=42 if face == FACE_MISTY else 78, hour=23 if face == FACE_SLEEP else 14,
             mPet=PetStub(xp_=band_xp(band), evos_=1 if band >= 3 else 0, form_=form,
                          pal=pal))))
-    sheet(cells, 5, os.path.join(out, "10-faces.png"))
+    sheet(cells, 5, sheet_path(out, "10-faces.png"))
 
 
 # ----------------------------------------------------------------- checks
@@ -2451,9 +2554,17 @@ def main():
     if args.check:
         raise SystemExit(check(repo))
     write_sheets(args.out)
-    for text, y, width, room in sorted(set(OVERFLOWS)):
+    large = sorted(set(OVERFLOWS))
+    write_touch_sheet(args.out)
+    small = sorted(set(check_small()) | set(OVERFLOWS[len(large):]))
+    for text, y, width, room in large:
         print("[cropped] %r at y=%d: %d px wide, %d px of screen" % (text, y, width, room))
-    if OVERFLOWS:
+    # The Vivoactive is drawn with the FR265's fonts, which are the larger
+    # set, so a line that fits here has room to spare on the watch.
+    for text, y, width, room in small:
+        print("[cropped at 390] %r at y=%d: %d px wide, %d px of screen" % (
+            text, y, width, room))
+    if large or small:
         raise SystemExit(1)
 
 

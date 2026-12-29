@@ -14,7 +14,7 @@ using Toybox.WatchUi;
 // The first dogfood build deliberately keeps the old Wrist Diary application UUID.
 // Installing it updates that app slot instead of leaving a third prototype on the watch.
 class WristDiaryView extends WatchUi.View {
-    const APP_VERSION = "0.14.0";
+    const APP_VERSION = "0.15.0";
     const SCHEMA = 3;           // On-watch storage layout.
     const EXPORT_FORMAT = 7;    // Log export layout; friend-export.ps1 holds the columns.
     const LIVE_INTERVAL_SECONDS = 20;
@@ -62,6 +62,8 @@ class WristDiaryView extends WatchUi.View {
     const SCREEN_EMBLEM = 15;
     const SCREEN_WALK_OFFER = 16;
     const SCREEN_WORKOUT_OFFER = 17;
+    const SCREEN_LEAVE = 18;
+    const LEAVE_SECONDS = 6;            // The LEAVING? card puts itself away.
 
     // "Walking?" (0.12.0). Steps are read with every 20-second live record. A
     // bucket with WALK_BUCKET_STEPS or more is walking; a run of them survives
@@ -159,6 +161,8 @@ class WristDiaryView extends WatchUi.View {
     var mWorkoutStrength as Lang.Boolean = false;
     var mWorkoutOfferUntil as Lang.Number = 0;
     var mOfferOpen as Lang.Boolean = false;     // The newest kept offer is still unanswered.
+    var mSwipes as Lang.Boolean = false;        // No Up/Down buttons: this watch pages by swiping.
+    var mLeaveUntil as Lang.Number = 0;
     var mStress as Lang.Number = -1;
     var mBodyBattery as Lang.Number = -1;
     var mStartSteps as Lang.Number = -1;
@@ -248,6 +252,7 @@ class WristDiaryView extends WatchUi.View {
         mArt = new FriendArt();
         mVoice = new FriendVoice();
         migrateFromDiary();
+        readInputStyle();
         readFourHourBaseline();
         refreshSlowSignals();
         mSessionId = Time.now().value();
@@ -295,6 +300,8 @@ class WristDiaryView extends WatchUi.View {
             drawWalkOffer(dc);
         } else if (mScreen == SCREEN_WORKOUT_OFFER) {
             drawWorkoutOffer(dc);
+        } else if (mScreen == SCREEN_LEAVE) {
+            drawLeave(dc);
         } else if (mScreen == SCREEN_END_WALK) {
             drawEndWalkScreen(dc);
         } else if (mScreen == SCREEN_WALK_RESULT) {
@@ -348,9 +355,64 @@ class WristDiaryView extends WatchUi.View {
                    mPet.bandThreshold(mBand + 1);
         drawCenteredLine(dc, centerX, height * 85 / 100, info, Graphics.COLOR_LT_GRAY,
                          [Graphics.FONT_XTINY]);
-        drawCenteredLine(dc, centerX, height * 92 / 100, "START walk", Graphics.COLOR_DK_GRAY,
+        drawCenteredLine(dc, centerX, height * 92 / 100, startWord() + " walk", Graphics.COLOR_DK_GRAY,
                          [Graphics.FONT_XTINY]);
         drawStartHint(dc);
+    }
+
+    // ---- how this watch is driven --------------------------------------------
+    // The FR265 has five buttons. The Vivoactive 6 has a touch screen and two:
+    // the upper one is START, the lower one Back, and it pages by swiping. A
+    // watch with no Up button gets the second set of words on its hints, a
+    // LEAVING? card, and a card stack without the debug card.
+    function readInputStyle() as Void {
+        try {
+            var settings = System.getDeviceSettings();
+            mSwipes = ((settings.inputButtons & System.BUTTON_INPUT_UP) == 0);
+        } catch (e) {
+            mSwipes = false;
+        }
+    }
+
+    // The sprites are one size in pixels, baked for a 416 px screen. On a
+    // smaller one the friend is larger against the text, so the two cards with
+    // a title right above a big friend set it lower: by this much where there
+    // is room under it (the voice pick), by half where there is not.
+    function smallDrop(dc as Graphics.Dc) as Lang.Number {
+        var drop = (416 - dc.getHeight()) / 2;
+        return (drop > 0) ? drop : 0;
+    }
+
+    // The button beside the arc drawStartHint draws.
+    function startWord() as Lang.String { return mSwipes ? "PRESS" : "START"; }
+
+    // The main action on a card where a tap does it too (see tapSelects).
+    function tapWord() as Lang.String { return mSwipes ? "TAP" : "START"; }
+
+    function pageWord() as Lang.String { return mSwipes ? "SWIPE" : "UP/DOWN"; }
+
+    function upWord() as Lang.String { return mSwipes ? "SWIPE" : "UP"; }
+
+    function menuWord() as Lang.String { return mSwipes ? "HOLD" : "MENU"; }
+
+    // A touch watch takes a swipe to the right as Back, and Back from home ends
+    // the visit, so one stray swipe in a workout would close Friend. While an
+    // effort is being counted on such a watch, the first Back asks; a second
+    // one leaves, and anything else, or six seconds, stays.
+    function drawLeave(dc as Graphics.Dc) as Void {
+        var height = dc.getHeight();
+        var centerX = dc.getWidth() / 2;
+        drawCenteredLine(dc, centerX, height * 10 / 100, clockText(), Graphics.COLOR_WHITE,
+                         [Graphics.FONT_SMALL, Graphics.FONT_TINY]);
+        drawPet(dc, centerX, height * 42 / 100, 60, FriendLook.FACE_FAIR, FriendLook.POSE_IDLE);
+        drawCenteredLine(dc, centerX, height * 52 / 100, "LEAVING?", C_GOLD,
+                         [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL]);
+        drawCenteredLine(dc, centerX, height * 64 / 100, "I'm still counting.",
+                         Graphics.COLOR_LT_GRAY, [Graphics.FONT_TINY, Graphics.FONT_XTINY]);
+        drawCenteredLine(dc, centerX, height * 76 / 100, "BACK leave", C_MINT,
+                         [Graphics.FONT_SMALL, Graphics.FONT_TINY]);
+        drawCenteredLine(dc, centerX, height * 87 / 100, tapWord() + " stay",
+                         Graphics.COLOR_LT_GRAY, [Graphics.FONT_XTINY]);
     }
 
     function drawWalkScreen(dc as Graphics.Dc) as Void {
@@ -378,10 +440,10 @@ class WristDiaryView extends WatchUi.View {
         var hr = (mHeartRate > 0) ? mHeartRate.toString() : "--";
         drawCenteredLine(dc, centerX, height * 79 / 100,
                          recording ? (indoor ? "HR " + hr : walkDistanceText() + "   HR " + hr)
-                                   : "UP gym workout", Graphics.COLOR_LT_GRAY,
+                                   : upWord() + " gym workout", Graphics.COLOR_LT_GRAY,
                          [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY]);
         drawCenteredLine(dc, centerX, height * 89 / 100,
-                         recording ? "START finish" : "START walk",
+                         recording ? startWord() + " finish" : startWord() + " walk",
                          Graphics.COLOR_LT_GRAY, [Graphics.FONT_XTINY]);
         drawStartHint(dc);
     }
@@ -397,9 +459,9 @@ class WristDiaryView extends WatchUi.View {
         drawCenteredLine(dc, centerX, height * 60 / 100,
                          mWorkoutStrength ? "< STRENGTH >" : "< CARDIO >", C_MINT,
                          [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL]);
-        drawCenteredLine(dc, centerX, height * 70 / 100, "UP/DOWN choose", Graphics.COLOR_LT_GRAY,
+        drawCenteredLine(dc, centerX, height * 70 / 100, pageWord() + " choose", Graphics.COLOR_LT_GRAY,
                          [Graphics.FONT_TINY, Graphics.FONT_XTINY]);
-        drawCenteredLine(dc, centerX, height * 80 / 100, "START record", C_MINT,
+        drawCenteredLine(dc, centerX, height * 80 / 100, startWord() + " record", C_MINT,
                          [Graphics.FONT_SMALL, Graphics.FONT_TINY]);
         drawCenteredLine(dc, centerX, height * 90 / 100, "BACK not now", Graphics.COLOR_LT_GRAY,
                          [Graphics.FONT_XTINY]);
@@ -419,7 +481,7 @@ class WristDiaryView extends WatchUi.View {
                          [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL]);
         drawCenteredLine(dc, centerX, height * 62 / 100, "" + minutes + " min so far",
                          Graphics.COLOR_LT_GRAY, [Graphics.FONT_TINY, Graphics.FONT_XTINY]);
-        drawCenteredLine(dc, centerX, height * 74 / 100, "START record", C_MINT,
+        drawCenteredLine(dc, centerX, height * 74 / 100, startWord() + " record", C_MINT,
                          [Graphics.FONT_SMALL, Graphics.FONT_TINY]);
         drawCenteredLine(dc, centerX, height * 86 / 100, "BACK not now",
                          Graphics.COLOR_LT_GRAY, [Graphics.FONT_XTINY]);
@@ -441,7 +503,7 @@ class WristDiaryView extends WatchUi.View {
                          tooShort ? "Walk too short" : "Still recording", C_GOLD,
                          [Graphics.FONT_SMALL, Graphics.FONT_TINY]);
         drawCenteredLine(dc, centerX, height * 80 / 100,
-                         tooShort ? "START discard" : "START save", C_MINT,
+                         tooShort ? startWord() + " discard" : startWord() + " save", C_MINT,
                          [Graphics.FONT_SMALL, Graphics.FONT_TINY]);
         drawCenteredLine(dc, centerX, height * 90 / 100,
                          "BACK resume",
@@ -484,7 +546,7 @@ class WristDiaryView extends WatchUi.View {
                          [Graphics.FONT_SMALL, Graphics.FONT_TINY]);
         drawCenteredLine(dc, centerX, height * 78 / 100, detail, Graphics.COLOR_LT_GRAY,
                          [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY]);
-        drawCenteredLine(dc, centerX, height * 90 / 100, "START home", Graphics.COLOR_LT_GRAY,
+        drawCenteredLine(dc, centerX, height * 90 / 100, tapWord() + " home", Graphics.COLOR_LT_GRAY,
                          [Graphics.FONT_XTINY]);
         drawStartHint(dc);
     }
@@ -504,11 +566,11 @@ class WristDiaryView extends WatchUi.View {
         drawCenteredLine(dc, centerX, height * 65 / 100, petDebugText(),
                          Graphics.COLOR_LT_GRAY, [Graphics.FONT_TINY, Graphics.FONT_XTINY]);
         drawCenteredLine(dc, centerX, height * 76 / 100,
-                         exported ? "EXPORTED" : "START export",
+                         exported ? "EXPORTED" : startWord() + " export",
                          exported ? C_MINT : Graphics.COLOR_LT_GRAY,
                          [Graphics.FONT_SMALL, Graphics.FONT_TINY]);
         drawCenteredLine(dc, centerX, height * 87 / 100,
-                         mPet.exists() ? "MENU new look" : "BACK egg",
+                         mPet.exists() ? menuWord() + " new look" : "BACK egg",
                          Graphics.COLOR_DK_GRAY, [Graphics.FONT_XTINY]);
         drawStartHint(dc);
     }
@@ -717,6 +779,8 @@ class WristDiaryView extends WatchUi.View {
             mScreen = SCREEN_EVOLVE_CONFIRM;
         } else if (mScreen == SCREEN_EVOLVE_CONFIRM) {
             commitEvolve();
+        } else if (mScreen == SCREEN_LEAVE) {
+            mScreen = SCREEN_HOME;
         }
         WatchUi.requestUpdate();
         return leave;
@@ -725,7 +789,17 @@ class WristDiaryView extends WatchUi.View {
     // True means the delegate should leave the app. Every other screen consumes Back
     // as a literal step backward; a running walk gets a confirmation screen first.
     function backAction() as Lang.Boolean {
-        if (mScreen == SCREEN_HOME) { return true; }
+        if (mScreen == SCREEN_HOME) {
+            // See drawLeave: on a swipe watch the first Back in an effort asks.
+            if (mSwipes && mChapterState == CHAPTER_ACTIVE && !mStopped) {
+                mScreen = SCREEN_LEAVE;
+                mLeaveUntil = mElapsed + LEAVE_SECONDS;
+                WatchUi.requestUpdate();
+                return false;
+            }
+            return true;
+        }
+        if (mScreen == SCREEN_LEAVE) { return true; }
         if (mScreen == SCREEN_EGG && !mRepick) { return true; }
         if (mScreen == SCREEN_REWARD || mScreen == SCREEN_GREW) {
             var leave = advanceReward();
@@ -773,6 +847,8 @@ class WristDiaryView extends WatchUi.View {
     function pageAction(step as Lang.Number) as Void {
         if (mScreen == SCREEN_WORKOUT_OFFER) {
             mWorkoutStrength = !mWorkoutStrength;
+        } else if (mScreen == SCREEN_LEAVE) {
+            mScreen = SCREEN_HOME;
         } else if (mScreen == SCREEN_WALK && mWalk.isReady()) {
             mWalk.close();
             beginWorkoutOffer(false);
@@ -788,6 +864,12 @@ class WristDiaryView extends WatchUi.View {
         } else if (mPet.exists()) {
             var order = [SCREEN_HOME, SCREEN_TODAY, SCREEN_GROWTH, SCREEN_TRAIL,
                          SCREEN_EXPORT] as Lang.Array<Lang.Number>;
+            // Paging by swipe would put the debug card one stray swipe from
+            // home, so a swipe watch reaches it by touch-and-hold instead.
+            if (mSwipes) {
+                order = [SCREEN_HOME, SCREEN_TODAY, SCREEN_GROWTH,
+                         SCREEN_TRAIL] as Lang.Array<Lang.Number>;
+            }
             for (var i = 0; i < order.size(); i += 1) {
                 if (order[i] == mScreen) {
                     mScreen = order[(i + step + order.size()) % order.size()];
@@ -812,10 +894,15 @@ class WristDiaryView extends WatchUi.View {
         WatchUi.requestUpdate();
     }
 
-    // A tap anywhere pets the friend. Touch never starts, ends or saves a walk:
-    // only the START button does.
-    function tapAction() as Void {
-        if (mScreen != SCREEN_HOME || mStopped || !mPet.exists()) { return; }
+    // A tap pets the friend on the home screen. On the cards where nothing can
+    // be lost it is also the main action (choosing a color, a voice or a look,
+    // putting a finished card away): a touch watch has one button for that, and
+    // a wearer taps what the screen says. A tap never starts, ends or saves a
+    // recording and never makes the permanent choice: those stay on the button.
+    // True means the delegate should leave the app.
+    function tapAction() as Lang.Boolean {
+        if (tapSelects()) { return selectAction(); }
+        if (mScreen != SCREEN_HOME || mStopped || !mPet.exists()) { return false; }
         var asleep = isAsleep();
         mAwakeUntil = mElapsed + 30;
         if (asleep) {
@@ -827,6 +914,22 @@ class WristDiaryView extends WatchUi.View {
             startEmote(nextEmote());
         }
         WatchUi.requestUpdate();
+        return false;
+    }
+
+    function tapSelects() as Lang.Boolean {
+        if (mScreen == SCREEN_EGG || mScreen == SCREEN_HATCHING || mScreen == SCREEN_VOICE ||
+            mScreen == SCREEN_EMBLEM || mScreen == SCREEN_EVOLVE || mScreen == SCREEN_REWARD ||
+            mScreen == SCREEN_GREW || mScreen == SCREEN_WALK_RESULT || mScreen == SCREEN_LEAVE) {
+            return true;
+        }
+        return mScreen == SCREEN_GROWTH && mEvoReady;
+    }
+
+    // Touch and hold: the way to the debug card, and from it to the new-look
+    // path, on a watch whose swipes skip it.
+    function holdAction() as Void {
+        if (mSwipes) { menuAction(); }
     }
 
     // Keep exit-reason constants private to the view. Monkey C class constants are
@@ -885,6 +988,7 @@ class WristDiaryView extends WatchUi.View {
         }
         if ((mElapsed % LIVE_INTERVAL_SECONDS) == 0) { captureLive(); }
         if (mScreen == SCREEN_WALK_OFFER && mElapsed >= mOfferUntil) { endWalkOffer(0); }
+        if (mScreen == SCREEN_LEAVE && mElapsed >= mLeaveUntil) { mScreen = SCREEN_HOME; }
         if (mScreen == SCREEN_WORKOUT_OFFER && mWorkoutOfferUntil > 0 &&
             (mElapsed >= mWorkoutOfferUntil || mChapterState != CHAPTER_ACTIVE)) {
             answerOffer(0, 0);
@@ -1326,7 +1430,7 @@ class WristDiaryView extends WatchUi.View {
         if (mPet.exists()) {
             System.println(mPet.exportLine());
             // The one part of the friend the pet line does not hold.
-            System.println("FRIEND_LOOK," + mPet.emblem());
+            System.println("FRIEND_LOOK," + mPet.emblem() + "," + (mSwipes ? 1 : 0));
         }
         try {
             exportOffers();
@@ -1755,7 +1859,11 @@ class WristDiaryView extends WatchUi.View {
         if (isAsleep()) { return "zzz"; }
         if (mElapsed <= 12) { return mGreeting; }
         var slot = mElapsed / 30;
-        if (mEvoReady) { return mVoice.evoReady(slot); }
+        if (mEvoReady) {
+            // The voice's own hint names the Down button.
+            if (mSwipes && (slot % 2) == 1) { return "SWIPE UP twice to evolve"; }
+            return mVoice.evoReady(slot);
+        }
         if (mDayFull && (slot % 2) == 1) { return mVoice.full(voice, mSalt + slot); }
         return mVoice.idle(voice, mSalt + slot);
     }
@@ -1920,7 +2028,8 @@ class WristDiaryView extends WatchUi.View {
 
     function petDebugText() as Lang.String {
         if (!mPet.exists()) { return "NO PET YET"; }
-        return "XP " + mPet.xp() + "  B" + mBand + "  M" + mMood;
+        // SW or BT: which set of hints readInputStyle chose for this watch.
+        return "XP " + mPet.xp() + "  B" + mBand + "  M" + mMood + (mSwipes ? "  SW" : "  BT");
     }
 
     // ---- cards ------------------------------------------------------------
@@ -1981,7 +2090,7 @@ class WristDiaryView extends WatchUi.View {
         drawCenteredLine(dc, centerX, height * 82 / 100, effortCountText(),
                          Graphics.COLOR_LT_GRAY, [Graphics.FONT_XTINY]);
         if (mEvoReady) {
-            drawCenteredLine(dc, centerX, height * 90 / 100, "START evolve", C_MINT,
+            drawCenteredLine(dc, centerX, height * 90 / 100, tapWord() + " evolve", C_MINT,
                              [Graphics.FONT_XTINY]);
             drawStartHint(dc);
         } else {
@@ -2035,7 +2144,7 @@ class WristDiaryView extends WatchUi.View {
                          [Graphics.FONT_TINY, Graphics.FONT_XTINY]);
         drawCenteredLine(dc, centerX, height * 80 / 100, kmText(goal - meters) + " to go",
                          Graphics.COLOR_LT_GRAY, [Graphics.FONT_XTINY]);
-        drawCenteredLine(dc, centerX, height * 90 / 100, "START walk", Graphics.COLOR_DK_GRAY,
+        drawCenteredLine(dc, centerX, height * 90 / 100, startWord() + " walk", Graphics.COLOR_DK_GRAY,
                          [Graphics.FONT_XTINY]);
         drawStartHint(dc);
     }
@@ -2090,7 +2199,7 @@ class WristDiaryView extends WatchUi.View {
 
     function rewardDetail(hatch as Lang.Boolean) as Lang.String {
         if (hatch) { return effortCountText(); }
-        if (mEvoReady) { return rewardOffersEvolve() ? "START evolve" : "ready to evolve!"; }
+        if (mEvoReady) { return rewardOffersEvolve() ? tapWord() + " evolve" : "ready to evolve!"; }
         var minutes = (mPet.owedSeconds() + 30) / 60;
         if (minutes < 1) { minutes = 1; }
         var text = "" + minutes + " min";
@@ -2114,7 +2223,7 @@ class WristDiaryView extends WatchUi.View {
         drawCenteredLine(dc, centerX, height * 75 / 100, "new: " + unlockWords(mBand), C_GOLD,
                          [Graphics.FONT_TINY, Graphics.FONT_XTINY]);
         drawCenteredLine(dc, centerX, height * 86 / 100,
-                         rewardOffersEvolve() ? "START evolve" : "START continue",
+                         rewardOffersEvolve() ? tapWord() + " evolve" : tapWord() + " continue",
                          Graphics.COLOR_DK_GRAY, [Graphics.FONT_XTINY]);
         drawStartHint(dc);
     }
@@ -2218,10 +2327,10 @@ class WristDiaryView extends WatchUi.View {
         drawCenteredLine(dc, centerX, height * 67 / 100, paletteName(mPickPal), mArt.bodyColor(),
                          [Graphics.FONT_SMALL, Graphics.FONT_TINY]);
         if (!hatching) {
-            drawCenteredLine(dc, centerX, height * 77 / 100, "UP/DOWN color",
+            drawCenteredLine(dc, centerX, height * 77 / 100, pageWord() + " color",
                              Graphics.COLOR_LT_GRAY, [Graphics.FONT_XTINY]);
             drawCenteredLine(dc, centerX, height * 86 / 100,
-                             mRepick ? "START next" : "START hatch", C_MINT,
+                             mRepick ? tapWord() + " next" : tapWord() + " hatch", C_MINT,
                              [Graphics.FONT_TINY, Graphics.FONT_XTINY]);
             drawStartHint(dc);
         }
@@ -2240,18 +2349,18 @@ class WristDiaryView extends WatchUi.View {
             mArt.setLook(stage, 0, 0, 0, mPickPal);
         }
         mArt.setPose(FriendLook.FACE_SUNNY, FriendLook.POSE_IDLE, mFrame);
-        drawCenteredLine(dc, centerX, height * 10 / 100, "HOW DO I TALK?", C_GOLD,
+        drawCenteredLine(dc, centerX, height * 11 / 100, "HOW DO I TALK?", C_GOLD,
                          [Graphics.FONT_XTINY]);
         // A grown friend at home size would reach the title; the hatchling fits.
-        mArt.drawStanding(dc, centerX, height * 40 / 100, mRepick ? 62 : 80);
+        mArt.drawStanding(dc, centerX, height * 40 / 100 + smallDrop(dc), mRepick ? 62 : 80);
         drawCenteredLine(dc, centerX, height * 51 / 100, mVoice.voiceName(mPickVoice),
                          Graphics.COLOR_WHITE, [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL]);
         drawCenteredLine(dc, centerX, height * 62 / 100, mVoice.voiceSample(mPickVoice), C_MINT,
                          [Graphics.FONT_TINY, Graphics.FONT_XTINY]);
-        drawCenteredLine(dc, centerX, height * 75 / 100, "UP/DOWN voice",
+        drawCenteredLine(dc, centerX, height * 75 / 100, pageWord() + " voice",
                          Graphics.COLOR_LT_GRAY, [Graphics.FONT_XTINY]);
         drawCenteredLine(dc, centerX, height * 85 / 100,
-                         (mRepick && mBand >= 1) ? "START next" : "START keep", C_MINT,
+                         (mRepick && mBand >= 1) ? tapWord() + " next" : tapWord() + " keep", C_MINT,
                          [Graphics.FONT_TINY, Graphics.FONT_XTINY]);
         drawStartHint(dc);
     }
@@ -2270,9 +2379,9 @@ class WristDiaryView extends WatchUi.View {
         mArt.drawStanding(dc, centerX, height * 52 / 100, 100);
         drawCenteredLine(dc, centerX, height * 62 / 100, emblemName(mPickEmblem),
                          Graphics.COLOR_WHITE, [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL]);
-        drawCenteredLine(dc, centerX, height * 74 / 100, "UP/DOWN badge",
+        drawCenteredLine(dc, centerX, height * 74 / 100, pageWord() + " badge",
                          Graphics.COLOR_LT_GRAY, [Graphics.FONT_XTINY]);
-        drawCenteredLine(dc, centerX, height * 84 / 100, "START keep", C_MINT,
+        drawCenteredLine(dc, centerX, height * 84 / 100, tapWord() + " keep", C_MINT,
                          [Graphics.FONT_TINY, Graphics.FONT_XTINY]);
         drawStartHint(dc);
     }
@@ -2310,21 +2419,21 @@ class WristDiaryView extends WatchUi.View {
                      mPet.palette());
         mArt.setEmblem(mPet.emblem(), mEmblemLevel);
         mArt.setPose(FriendLook.FACE_SUNNY, FriendLook.POSE_IDLE, mFrame);
-        drawCenteredLine(dc, centerX, height * 10 / 100,
+        drawCenteredLine(dc, centerX, height * 11 / 100,
                          confirm ? "KEEP FOREVER?" : "WHO WILL I BE?", C_GOLD,
                          [Graphics.FONT_XTINY]);
-        mArt.drawStanding(dc, centerX, height * 53 / 100, 82);
+        mArt.drawStanding(dc, centerX, height * 53 / 100 + smallDrop(dc) / 2, 82);
         drawCenteredLine(dc, centerX, height * 61 / 100, formName(mPickForm),
                          Graphics.COLOR_WHITE, [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL]);
         if (confirm) {
-            drawCenteredLine(dc, centerX, height * 73 / 100, "START yes", C_MINT,
+            drawCenteredLine(dc, centerX, height * 73 / 100, startWord() + " yes", C_MINT,
                              [Graphics.FONT_TINY]);
             drawCenteredLine(dc, centerX, height * 83 / 100, "BACK look again",
                              Graphics.COLOR_LT_GRAY, [Graphics.FONT_XTINY]);
         } else {
-            drawCenteredLine(dc, centerX, height * 73 / 100, "UP/DOWN look",
+            drawCenteredLine(dc, centerX, height * 73 / 100, pageWord() + " look",
                              Graphics.COLOR_LT_GRAY, [Graphics.FONT_XTINY]);
-            drawCenteredLine(dc, centerX, height * 83 / 100, "START choose", C_MINT,
+            drawCenteredLine(dc, centerX, height * 83 / 100, tapWord() + " choose", C_MINT,
                              [Graphics.FONT_TINY, Graphics.FONT_XTINY]);
         }
         drawStartHint(dc);

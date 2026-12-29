@@ -1,7 +1,22 @@
 # Friend (formerly Wrist Diary)
 
-> **For the home PC: 0.14.0 needs a build.** It was written on a machine with no SDK, on top
-> of the 0.13.1 that builds. It adds a way to bring a saved friend back and keeps what Friend
+> **For the home PC: 0.15.0 needs a build, and it is the first one for two watches.** The
+> manifest now lists `vivoactive6` beside `fr265`, so `scripts/home-verify.ps1` builds both.
+> 0.15.0 changes how input arrives (see 0.15.0 under Versions), so the FR265 needs a look
+> too, not only the new watch. Written with no SDK; what only a compiler and a wrist can say:
+>
+> - `WristDiaryDelegate.mc` no longer has `onSelect`. START is read in `onKey`
+>   (`KEY_ENTER`, and `KEY_START` behind a `has` check). On the FR265: START must still do
+>   everything it did, and a tap on home should now pet the friend (it never has).
+> - `onHold`, `System.getDeviceSettings().inputButtons & System.BUTTON_INPUT_UP`, and which
+>   key the Vivoactive's upper button sends. The DEBUG DATA card's second line ends in `BT`
+>   (buttons) or `SW` (swipes): the FR265 should say `BT`, the Vivoactive `SW`.
+> - Text on the 390 px screen. The mock draws it with the FR265's font sizes, which is a
+>   guess: `preview/12-touch.png` is what to compare the simulator with.
+> - The sprites are one pixel size, baked for 416 px. On 390 px the friend is about 6%
+>   larger against the text. `smallDrop` lowers it on the two pick cards; nothing else moved.
+>
+> **0.14.0 is under it and also unbuilt.** It was written on top of the 0.13.1 that builds. It adds a way to bring a saved friend back and keeps what Friend
 > asked (`WALKING?`, `WORKING OUT?`) inside the export (see 0.14.0 under Versions). New and
 > uncompiled: the file `FriendAdopt.mc` (two global functions, one returning an empty typed
 > array literal), `FriendPet.adopt`, and in `WristDiaryView.mc` `noteOffer`, `answerOffer`,
@@ -48,7 +63,7 @@
 > and expect compiler errors in the pet files (`FriendPet.mc`, `FriendArt.mc`, `FriendVoice.mc`,
 > and 0.9.0's `FriendSprites.mc` and generated `FriendSpriteTable.mc`) and the pet section at the
 > end of `WristDiaryView.mc`; the sensing code above it is unchanged from 0.7.1. Then compare the
-> simulator with the ten sheets in [preview/](preview/) (`python scripts/friend_preview.py`
+> simulator with the sheets in [preview/](preview/) (`python scripts/friend_preview.py`
 > redraws them; `--check` holds the mock to the Monkey C). Unproven on a compiler: the
 > `FriendLook` module constants, the three-deep `mLines` array cast, `Math.pow(...).toFloat()`,
 > `onTap` in the behavior delegate, and whether a tap on the FR265 would otherwise arrive as
@@ -76,7 +91,7 @@ installing it replaces that prototype instead of adding another app slot.
 
 ## Versions
 
-Friend uses `major.minor.patch` versions. The current version is `0.14.0`, shown beside `FRIEND`
+Friend uses `major.minor.patch` versions. The current version is `0.15.0`, shown beside `FRIEND`
 at the top of the DEBUG DATA card (Up once from home) and included in every export marker. The earlier unlabelled first
 dogfood build is treated as `0.1.0`. A `0.3.1` export may appear in old logs: it was a local
 build that never reached git, and `0.4.0` was built on `0.3.0` instead. Increase the patch number for fixes, minor for compatible
@@ -109,6 +124,47 @@ and changes nothing stored. The DEBUG DATA card still works for an export mid-se
 closed can show whether the close followed a hide that never got its show back. The 2026-10-31
 [field log](../../field-logs/2026-10-31_friend-export.md) counted 3 hides in each such session and
 could say no more. No stored data or export format change.
+
+**0.15.0 -- A watch with two buttons (unbuilt):** Friend was written on a watch with five
+buttons, and every hint named them. The Vivoactive 6 has a touch screen, an upper button and
+a lower one, and it pages by swiping. Friend now asks the watch whether it has an Up button
+and words itself to match; the [touch preview](preview/12-touch.png) shows the second set.
+
+| | five buttons | no Up/Down buttons |
+|---|---|---|
+| start, record, save, the permanent choice | `START` | `PRESS` (the upper button) |
+| pick, keep, continue, go home | `START` | `TAP`, or the button |
+| change the choice | `UP/DOWN` | `SWIPE` up or down |
+| debug card | Up once from home, or Menu | touch and hold on home |
+| Back from home in an effort | leaves | asks `LEAVING?` first |
+
+*Taps.* A tap now does the main action on the cards where nothing can be lost (the egg, the
+voice and emblem picks, the evolution look, a reward, a saved walk's result, the growth card
+when evolution is ready). It never starts, ends, saves or discards a recording, and never
+confirms an evolution: those stay on the button, so a sleeve cannot do them. This is true on
+the FR265 too.
+
+*START comes from the key.* The delegate used the "select" behavior for START, and Garmin's
+documentation says a tap on a touch screen raises that same behavior, before `onTap` is
+tried. That fits two things seen on the FR265: a tap once started a walk (2026-11-10 field
+log), and seven weeks of wear recorded no petting at all, which is the one thing `onTap` did.
+START is now read from the key itself and `onSelect` is left alone, so the button and the
+tap arrive apart whichever the watch asks first.
+
+*Leaving.* On a touch watch a swipe to the right is Back, and Back from home ends the visit,
+which stops the counting. One stray swipe mid-workout would do it. While an effort is being
+counted on a swipe watch, the first Back shows `LEAVING?`; a second Back leaves, and a tap,
+the button, a swipe or six seconds stays. A button watch is unchanged.
+
+*The debug card* is out of the swipe cycle on a swipe watch (home, today, growing, trail);
+touch and hold on home opens it, and hold again there starts the new-look path.
+
+The two titles `HOW DO I TALK?` and `KEEP FOREVER?` sit one percent lower on every watch,
+which is what lets them fit a 390 px screen. `FRIEND_LOOK` gained a second number (1 on a
+swipe watch) and `read-friend.ps1` prints which controls Friend chose. No stored data
+changed. `python scripts/friend_preview.py` now also draws every sheet at 390 px with the
+swipe wording and fails on a cropped line there; `scripts/test-friend-controls.ps1` holds
+the tap list and the hint words.
 
 **0.14.0 -- A friend can come back, and the export remembers what Friend asked (unbuilt):**
 two things, both about not losing what the watch knows.

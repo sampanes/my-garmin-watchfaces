@@ -9,8 +9,19 @@ class WristDiaryDelegate extends WatchUi.BehaviorDelegate {
         mView = view;
     }
 
-    // START is the one primary action. The view says when it means "leave".
-    function onSelect() {
+    // START is the one primary action, and it is taken from the key itself.
+    // Up to 0.14.0 it was onSelect(), the "select" behavior, but a tap on a
+    // touch screen is a select too: Garmin's BehaviorDelegate page gives the
+    // behavior first refusal and calls onKey()/onTap() only when it returns
+    // false. So a tap was START (the stray walk in the 2026-11-10 field log),
+    // and the onTap() below never ran (seven weeks on the FR265 without one
+    // recorded petting). With onSelect() left to its default, the button and
+    // the tap arrive here apart whichever is asked first.
+    function onKey(keyEvent as WatchUi.KeyEvent) {
+        var key = keyEvent.getKey();
+        var start = (key == WatchUi.KEY_ENTER);
+        if (!start && (WatchUi has :KEY_START)) { start = (key == WatchUi.KEY_START); }
+        if (!start) { return false; }
         mView.noteInput();
         if (mView.selectAction()) {
             WatchUi.popView(WatchUi.SLIDE_RIGHT);
@@ -18,11 +29,21 @@ class WristDiaryDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
-    // A tap pets the friend and is never passed on as START, so a sleeve or a
-    // palm on the touchscreen cannot start, end or save a walk.
-    function onTap(clickEvent) {
+    // A tap pets the friend, and on the cards where nothing can be lost it is
+    // the main action too (the view's tapSelects). It never starts, ends or
+    // saves a recording, so a sleeve or a palm cannot.
+    function onTap(clickEvent as WatchUi.ClickEvent) {
         mView.noteInput();
-        mView.tapAction();
+        if (mView.tapAction()) {
+            WatchUi.popView(WatchUi.SLIDE_RIGHT);
+        }
+        return true;
+    }
+
+    // Touch and hold opens the debug card on a watch that pages by swiping.
+    function onHold(clickEvent as WatchUi.ClickEvent) {
+        mView.noteInput();
+        mView.holdAction();
         return true;
     }
 
