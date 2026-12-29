@@ -1230,7 +1230,7 @@ class WalkStub:
 
 
 class FriendView:
-    APP_VERSION = "0.16.0"
+    APP_VERSION = "0.16.1"
 
     def __init__(self, **kw):
         self.mArt = FriendArt()
@@ -1903,7 +1903,7 @@ class FriendView:
                               [FONT_XTINY])
         self.drawCenteredLine(dc, centerX, div(height * 85, 100),
                               self.tapWord() + " next" if (self.mRepick and self.mBand >= 1)
-                              else self.tapWord() + " keep", C_MINT, [FONT_TINY, FONT_XTINY])
+                              else self.startWord() + " keep", C_MINT, [FONT_TINY, FONT_XTINY])
         self.drawStartHint(dc)
 
     def drawEmblemScreen(self, dc):
@@ -1921,7 +1921,7 @@ class FriendView:
                               [FONT_MEDIUM, FONT_SMALL])
         self.drawCenteredLine(dc, centerX, div(height * 74, 100), self.pageWord() + " badge", LT_GRAY,
                               [FONT_XTINY])
-        self.drawCenteredLine(dc, centerX, div(height * 84, 100), self.tapWord() + " keep", C_MINT,
+        self.drawCenteredLine(dc, centerX, div(height * 84, 100), self.startWord() + " keep", C_MINT,
                               [FONT_TINY, FONT_XTINY])
         self.drawStartHint(dc)
 

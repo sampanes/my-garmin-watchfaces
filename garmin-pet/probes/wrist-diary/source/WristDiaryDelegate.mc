@@ -13,10 +13,10 @@ class WristDiaryDelegate extends WatchUi.BehaviorDelegate {
     // Up to 0.14.0 it was onSelect(), the "select" behavior, but a tap on a
     // touch screen is a select too: Garmin's BehaviorDelegate page gives the
     // behavior first refusal and calls onKey()/onTap() only when it returns
-    // false. So a tap was START (the stray walk in the 2026-11-10 field log),
-    // and the onTap() below never ran (seven weeks on the FR265 without one
-    // recorded petting). With onSelect() left to its default, the button and
-    // the tap arrive here apart whichever is asked first.
+    // false. If the watch does that, a tap was START and the onTap() below
+    // never ran; the FR265's save shows seven weeks without one petting,
+    // which fits but does not prove it. With onSelect() left to its default,
+    // the button and the tap arrive here apart whichever is asked first.
     function onKey(keyEvent as WatchUi.KeyEvent) {
         var key = keyEvent.getKey();
         var start = (key == WatchUi.KEY_ENTER);

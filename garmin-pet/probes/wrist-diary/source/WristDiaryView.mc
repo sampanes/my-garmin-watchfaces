@@ -14,7 +14,7 @@ using Toybox.WatchUi;
 // The first dogfood build deliberately keeps the old Wrist Diary application UUID.
 // Installing it updates that app slot instead of leaving a third prototype on the watch.
 class WristDiaryView extends WatchUi.View {
-    const APP_VERSION = "0.16.0";
+    const APP_VERSION = "0.16.1";
     const SCHEMA = 3;           // On-watch storage layout.
     const EXPORT_FORMAT = 7;    // Log export layout; friend-export.ps1 holds the columns.
     const LIVE_INTERVAL_SECONDS = 20;
@@ -907,10 +907,11 @@ class WristDiaryView extends WatchUi.View {
     }
 
     // A tap pets the friend on the home screen. On the cards where nothing can
-    // be lost it is also the main action (choosing a color, a voice or a look,
-    // putting a finished card away): a touch watch has one button for that, and
-    // a wearer taps what the screen says. A tap never starts, ends or saves a
-    // recording and never makes the permanent choice: those stay on the button.
+    // be lost it is also the main action (moving from the egg to the voice,
+    // looking at an evolution, putting a finished card away): a touch watch
+    // has one button for that, and a wearer taps what the screen says. A tap
+    // never starts, ends or saves a recording and never keeps a choice (the
+    // hatch, a new look, an evolution): those stay on the button.
     // True means the delegate should leave the app.
     function tapAction() as Lang.Boolean {
         if (tapSelects()) { return selectAction(); }
@@ -930,11 +931,15 @@ class WristDiaryView extends WatchUi.View {
     }
 
     function tapSelects() as Lang.Boolean {
-        if (mScreen == SCREEN_EGG || mScreen == SCREEN_HATCHING || mScreen == SCREEN_VOICE ||
-            mScreen == SCREEN_EMBLEM || mScreen == SCREEN_EVOLVE || mScreen == SCREEN_REWARD ||
-            mScreen == SCREEN_GREW || mScreen == SCREEN_WALK_RESULT || mScreen == SCREEN_LEAVE) {
+        if (mScreen == SCREEN_EGG || mScreen == SCREEN_HATCHING || mScreen == SCREEN_EVOLVE ||
+            mScreen == SCREEN_REWARD || mScreen == SCREEN_GREW ||
+            mScreen == SCREEN_WALK_RESULT || mScreen == SCREEN_LEAVE) {
             return true;
         }
+        // The voice card is the last one before the friend's look is kept,
+        // unless the emblem card follows it; the card that keeps it takes
+        // the button, so three stray taps cannot hatch a friend.
+        if (mScreen == SCREEN_VOICE) { return mRepick && mBand >= 1; }
         return mScreen == SCREEN_GROWTH && mEvoReady;
     }
 
@@ -2210,9 +2215,12 @@ class WristDiaryView extends WatchUi.View {
         drawStartHint(dc);
     }
 
-    // Every fifth day with effort in it is said out loud, once, on the reward
-    // that made it one. The reward that holds the day's first bonus is that
-    // reward, so no new number has to be stored to know it.
+    // Every fifth day with effort in it is said out loud, on the reward that
+    // holds that day's first bonus. That is nearly always the reward that
+    // made it the fifth day, and it needs no new stored number. The price: a
+    // fifth day whose efforts were all under five minutes has no bonus and
+    // goes unsaid, and so does one whose reward was not looked at before the
+    // next day's effort joined it.
     function effortDaysToMark() as Lang.Number {
         var days = mPet.activeDays();
         if (days < 5 || (days % 5) != 0 || (mPet.owedFlags() % 2) != 1) { return 0; }
@@ -2387,7 +2395,7 @@ class WristDiaryView extends WatchUi.View {
         drawCenteredLine(dc, centerX, height * 75 / 100, pageWord() + " voice",
                          Graphics.COLOR_LT_GRAY, [Graphics.FONT_XTINY]);
         drawCenteredLine(dc, centerX, height * 85 / 100,
-                         (mRepick && mBand >= 1) ? tapWord() + " next" : tapWord() + " keep", C_MINT,
+                         (mRepick && mBand >= 1) ? tapWord() + " next" : startWord() + " keep", C_MINT,
                          [Graphics.FONT_TINY, Graphics.FONT_XTINY]);
         drawStartHint(dc);
     }
@@ -2408,7 +2416,7 @@ class WristDiaryView extends WatchUi.View {
                          Graphics.COLOR_WHITE, [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL]);
         drawCenteredLine(dc, centerX, height * 74 / 100, pageWord() + " badge",
                          Graphics.COLOR_LT_GRAY, [Graphics.FONT_XTINY]);
-        drawCenteredLine(dc, centerX, height * 84 / 100, tapWord() + " keep", C_MINT,
+        drawCenteredLine(dc, centerX, height * 84 / 100, startWord() + " keep", C_MINT,
                          [Graphics.FONT_TINY, Graphics.FONT_XTINY]);
         drawStartHint(dc);
     }

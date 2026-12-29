@@ -7,8 +7,10 @@
 #        never share one.
 # Logs:  the log basenames Friend may write to on that watch, newest first.
 #        Garmin names the log (and the saved data) after the file name the app
-#        was first sideloaded under, so friend-<device>.prg must keep its name:
-#        renaming it starts a new, empty save.
+#        was first sideloaded under, and keeps that name while the app id in
+#        the manifest stays the same: the FR265 still logs to wrist-diary-fr265
+#        from before the PRG was called friend-fr265. A fresh install logs
+#        under the PRG's own name.
 $FriendDevices = [ordered]@{
     fr265 = @{
         Name = "Forerunner 265"

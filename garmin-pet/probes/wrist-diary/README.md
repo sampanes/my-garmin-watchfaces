@@ -1,6 +1,7 @@
 # Friend (formerly Wrist Diary)
 
-> **For the home PC: 0.16.0, 0.15.0 and 0.14.0 are all unbuilt; one build covers them.**
+> **For the home PC: 0.16.1, 0.16.0, 0.15.0 and 0.14.0 are all unbuilt; one build covers
+> them.** 0.16.1 is what a read-through of that unbuilt code changed (see Versions).
 > 0.16.0 is the smallest (see Versions): one new accessor in `FriendPet.mc`
 > (`activeDays`), two changed constants, and in the view `effortDaysToMark`, `mTrailReached`
 > and a few changed lines in `walkKept`, `drawReward` and `drawWalkResultScreen`. Nothing in
@@ -17,6 +18,9 @@
 > - `onHold`, `System.getDeviceSettings().inputButtons & System.BUTTON_INPUT_UP`, and which
 >   key the Vivoactive's upper button sends. The DEBUG DATA card's second line ends in `BT`
 >   (buttons) or `SW` (swipes): the FR265 should say `BT`, the Vivoactive `SW`.
+> - One touch-and-hold on the Vivoactive's home screen should open the DEBUG DATA card and
+>   stop there. If the watch raises both the menu behavior and `onHold` for one hold, it
+>   would go straight on to the new-look path.
 > - Text on the 390 px screen. The mock draws it with the FR265's font sizes, which is a
 >   guess: `preview/12-touch.png` is what to compare the simulator with.
 > - The sprites are one pixel size, baked for 416 px. On 390 px the friend is about 6%
@@ -29,7 +33,7 @@
 > `exportOffers` (an array read back from `Storage`, changed in place and stored again) and
 > the adopt lines at the top of `beginPet`. `scripts/build-friend.ps1` gained `-Device` and
 > `-Adopt` and was only syntax-checked here, like `install-friend.ps1` and `read-friend.ps1`.
-> After a build: the export marker should read `FRIEND_EXPORT_BEGIN,7,0.14.0`, and
+> After a build: the export marker should read `FRIEND_EXPORT_BEGIN,7,` and the version, and
 > `read-friend.ps1` prints a "What Friend asked" table once Friend has asked something.
 >
 > **0.13.1** clarifies the shared screen text, including effort messages, daily progress,
@@ -97,7 +101,7 @@ installing it replaces that prototype instead of adding another app slot.
 
 ## Versions
 
-Friend uses `major.minor.patch` versions. The current version is `0.16.0`, shown beside `FRIEND`
+Friend uses `major.minor.patch` versions. The current version is `0.16.1`, shown beside `FRIEND`
 at the top of the DEBUG DATA card (Up once from home) and included in every export marker. The earlier unlabelled first
 dogfood build is treated as `0.1.0`. A `0.3.1` export may appear in old logs: it was a local
 build that never reached git, and `0.4.0` was built on `0.3.0` instead. Increase the patch number for fixes, minor for compatible
@@ -131,6 +135,14 @@ closed can show whether the close followed a hide that never got its show back. 
 [field log](../../field-logs/2026-10-31_friend-export.md) counted 3 hides in each such session and
 could say no more. No stored data or export format change.
 
+**0.16.1 -- A tap never keeps a choice (unbuilt):** 0.15.0 let a tap do the main action on
+the voice and emblem cards, and the main action there is the one that keeps the friend's
+look: three stray taps on a new watch would have hatched a friend with whatever color and
+voice were showing. Those two cards now take the button (`PRESS keep` on a swipe watch); a
+tap still moves from the egg to the voice card, and from the voice card to the emblem card
+when one follows. Found by reading the unbuilt code, along with a comment that claimed more
+than `effortDaysToMark` does. No stored data changed.
+
 **0.16.0 -- More to notice between evolutions (unbuilt):** the band ladder is sized for
 someone who shows up daily. The pacing sim gained a twice-a-week walker
 (`scripts/pet-pacing-sim.ps1`), and for them the bands land on days 41, 65, 93 and 132: a
@@ -160,24 +172,25 @@ and words itself to match; the [touch preview](preview/12-touch.png) shows the s
 
 | | five buttons | no Up/Down buttons |
 |---|---|---|
-| start, record, save, the permanent choice | `START` | `PRESS` (the upper button) |
-| pick, keep, continue, go home | `START` | `TAP`, or the button |
+| start, record, save, keep a look or an evolution | `START` | `PRESS` (the upper button) |
+| hatch the egg, look at a form, continue, go home | `START` | `TAP`, or the button |
 | change the choice | `UP/DOWN` | `SWIPE` up or down |
 | debug card | Up once from home, or Menu | touch and hold on home |
 | Back from home in an effort | leaves | asks `LEAVING?` first |
 
 *Taps.* A tap now does the main action on the cards where nothing can be lost (the egg, the
-voice and emblem picks, the evolution look, a reward, a saved walk's result, the growth card
-when evolution is ready). It never starts, ends, saves or discards a recording, and never
-confirms an evolution: those stay on the button, so a sleeve cannot do them. This is true on
+evolution look, a reward, a saved walk's result, the growth card when evolution is ready).
+It never starts, ends, saves or discards a recording, and never keeps a hatch, a new look or
+an evolution (since 0.16.1): those stay on the button, so a sleeve cannot do them. This is true on
 the FR265 too.
 
 *START comes from the key.* The delegate used the "select" behavior for START, and Garmin's
 documentation says a tap on a touch screen raises that same behavior, before `onTap` is
-tried. That fits two things seen on the FR265: a tap once started a walk (2026-11-10 field
-log), and seven weeks of wear recorded no petting at all, which is the one thing `onTap` did.
+tried. That fits two things seen on the FR265: before 0.8.0 a screen tap acted as START
+(2026-11-10 field log), and seven weeks of wear since recorded no petting at all, which is
+the one thing `onTap` did. Neither proves it: the wearer may simply never have tapped.
 START is now read from the key itself and `onSelect` is left alone, so the button and the
-tap arrive apart whichever the watch asks first.
+tap arrive apart whichever the watch asks first, and the fix does not depend on the guess.
 
 *Leaving.* On a touch watch a swipe to the right is Back, and Back from home ends the visit,
 which stops the counting. One stray swipe mid-workout would do it. While an effort is being
@@ -198,7 +211,7 @@ the tap list and the hint words.
 two things, both about not losing what the watch knows.
 
 *Adopt.* The friend is 32 numbers plus a belly emblem, and until now nothing could put them
-back: uninstalling Friend, resetting or replacing the watch, or a rewrite under a new file name
+back: uninstalling Friend, resetting or replacing the watch, or a rewrite under a new app id
 lost the friend for good. Every export already carried the 32 numbers (`FRIEND_PET`); it now
 carries the emblem too (`FRIEND_LOOK,<emblem>`), and `read-friend.ps1` writes both to
 `pet.json`. `build-friend.ps1 -Adopt <pet.json>` makes one build that carries that friend

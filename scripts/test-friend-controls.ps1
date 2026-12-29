@@ -18,13 +18,15 @@ function Assert-Equal($Actual, $Expected, [string]$Message) {
 # ---- the model --------------------------------------------------------------
 # Screens where a tap does what START does. Nothing here records, saves,
 # discards or is permanent.
-$TapSelects = @("EGG", "HATCHING", "VOICE", "EMBLEM", "EVOLVE", "REWARD", "GREW", "WALK_RESULT", "LEAVE")
+$TapSelects = @("EGG", "HATCHING", "EVOLVE", "REWARD", "GREW", "WALK_RESULT", "LEAVE")
 # Screens where only the button may act: a recording starts, ends, is saved or
 # thrown away there, or the choice cannot be undone.
-$ButtonOnly = @("WALK", "END_WALK", "WALK_OFFER", "WORKOUT_OFFER", "EVOLVE_CONFIRM", "EXPORT")
+$ButtonOnly = @("WALK", "END_WALK", "WALK_OFFER", "WORKOUT_OFFER", "EVOLVE_CONFIRM", "EXPORT", "EMBLEM")
 
-function Invoke-Tap([string]$Screen, [bool]$EvoReady = $false) {
+function Invoke-Tap([string]$Screen, [bool]$EvoReady = $false, [bool]$EmblemFollows = $false) {
     if ($TapSelects -contains $Screen) { return "select" }
+    # The voice card keeps the hatch unless the emblem card comes after it.
+    if ($Screen -eq "VOICE" -and $EmblemFollows) { return "select" }
     if ($Screen -eq "GROWTH" -and $EvoReady) { return "select" }
     if ($Screen -eq "HOME") { return "pet" }
     return "nothing"
@@ -52,6 +54,9 @@ Assert-Equal (Invoke-Tap "GROWTH") "nothing" "A tap on the growth card with noth
 Assert-Equal (Invoke-Tap "GROWTH" $true) "select" "A tap on the growth card when evolution is ready"
 Assert-Equal (Invoke-Tap "EVOLVE") "select" "A tap picks the look being shown"
 Assert-Equal (Invoke-Tap "EVOLVE_CONFIRM") "nothing" "A tap never makes the permanent choice"
+Assert-Equal (Invoke-Tap "VOICE") "nothing" "A tap never keeps the hatch"
+Assert-Equal (Invoke-Tap "VOICE" $false $true) "select" "A tap moves from the voice to the emblem card"
+Assert-Equal (Invoke-Tap "EMBLEM") "nothing" "A tap never keeps a new look"
 Assert-Equal @($TapSelects | Where-Object { $ButtonOnly -contains $_ }).Count 0 "No screen is in both lists"
 
 Assert-Equal (Invoke-Back "HOME" $false $true) "leave" "Back on a button watch leaves, effort or not"
@@ -85,9 +90,10 @@ if ($delegate -notmatch '(?s)function onKey\(.*?mView\.selectAction\(\)') { thro
 if ($view -notmatch '(?s)function tapSelects\(\) as Lang\.Boolean \{(.*?)\n    \}') { throw "WristDiaryView.mc has no tapSelects()" }
 $body = $Matches[1]
 $inCode = @([regex]::Matches($body, 'mScreen == SCREEN_([A-Z_]+)') | ForEach-Object { $_.Groups[1].Value })
-$expected = @($TapSelects + "GROWTH") | Sort-Object
+$expected = @($TapSelects + "GROWTH" + "VOICE") | Sort-Object
 Assert-Equal (($inCode | Sort-Object) -join ",") ($expected -join ",") "The screens tapSelects() names"
 if ($body -notmatch 'mScreen == SCREEN_GROWTH && mEvoReady') { throw "The growth card takes a tap only when evolution is ready" }
+if ($body -notmatch 'if \(mScreen == SCREEN_VOICE\) \{ return mRepick && mBand >= 1; \}') { throw "The voice card takes a tap only when the emblem card follows" }
 
 # Back from home, and the card stack.
 if ($view -notmatch 'if \(mSwipes && mChapterState == CHAPTER_ACTIVE && !mStopped\) \{\s+mScreen = SCREEN_LEAVE;') { throw "Back from home no longer asks on a swipe watch" }
