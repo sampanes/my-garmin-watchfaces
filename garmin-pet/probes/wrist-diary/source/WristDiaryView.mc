@@ -14,9 +14,9 @@ using Toybox.WatchUi;
 // The first dogfood build deliberately keeps the old Wrist Diary application UUID.
 // Installing it updates that app slot instead of leaving a third prototype on the watch.
 class WristDiaryView extends WatchUi.View {
-    const APP_VERSION = "0.13.1";
+    const APP_VERSION = "0.14.0";
     const SCHEMA = 3;           // On-watch storage layout.
-    const EXPORT_FORMAT = 6;    // Log export layout; friend-export.ps1 holds the columns.
+    const EXPORT_FORMAT = 7;    // Log export layout; friend-export.ps1 holds the columns.
     const LIVE_INTERVAL_SECONDS = 20;
     const MAX_LIVE = 700;       // Just under four hours of foreground detail.
     const MAX_SNAPSHOTS = 60;   // Roughly a month at two opens per day.
@@ -24,10 +24,13 @@ class WristDiaryView extends WatchUi.View {
     const MAX_CHAPTERS = 60;
     // Garmin rotates the app log at about 5 KB and keeps one older file, so only an
     // export under 5 KB always survives whole. These counts keep it under 4.8 KB.
-    const EXPORT_LIVE = 30;     // Newest 10 minutes at full 20-second resolution.
+    const EXPORT_LIVE = 27;     // Newest 9 minutes at full 20-second resolution.
     const EXPORT_SNAPSHOTS = 4;
     const EXPORT_SESSIONS = 8;
     const EXPORT_CHAPTERS = 10;
+    const EXPORT_OFFERS = 4;    // The three live rows 0.14.0 gave up pay for these.
+    const MAX_OFFERS = 6;       // Offers kept in Storage, OFFER_FIELDS numbers each.
+    const OFFER_FIELDS = 5;
 
     const CHAPTER_IDLE = 0;
     const CHAPTER_ACTIVE = 1;
@@ -155,6 +158,7 @@ class WristDiaryView extends WatchUi.View {
     var mWorkoutOffered as Lang.Boolean = false;
     var mWorkoutStrength as Lang.Boolean = false;
     var mWorkoutOfferUntil as Lang.Number = 0;
+    var mOfferOpen as Lang.Boolean = false;     // The newest kept offer is still unanswered.
     var mStress as Lang.Number = -1;
     var mBodyBattery as Lang.Number = -1;
     var mStartSteps as Lang.Number = -1;
@@ -731,6 +735,7 @@ class WristDiaryView extends WatchUi.View {
         if (mScreen == SCREEN_WALK_OFFER) {
             endWalkOffer(2);
         } else if (mScreen == SCREEN_WORKOUT_OFFER) {
+            answerOffer(2, 0);
             mScreen = homeScreen();
         } else if (mScreen == SCREEN_EXPORT || mScreen == SCREEN_TODAY ||
             mScreen == SCREEN_GROWTH || mScreen == SCREEN_TRAIL) {
@@ -882,6 +887,7 @@ class WristDiaryView extends WatchUi.View {
         if (mScreen == SCREEN_WALK_OFFER && mElapsed >= mOfferUntil) { endWalkOffer(0); }
         if (mScreen == SCREEN_WORKOUT_OFFER && mWorkoutOfferUntil > 0 &&
             (mElapsed >= mWorkoutOfferUntil || mChapterState != CHAPTER_ACTIVE)) {
+            answerOffer(0, 0);
             mScreen = homeScreen();
         }
         // Last session's reward, shown at open, steps aside by itself.
@@ -1317,12 +1323,83 @@ class WristDiaryView extends WatchUi.View {
     function exportAllRecords() as Void {
         System.println("FRIEND_EXPORT_BEGIN," + EXPORT_FORMAT + "," + APP_VERSION);
         exportDevice();
-        if (mPet.exists()) { System.println(mPet.exportLine()); }
+        if (mPet.exists()) {
+            System.println(mPet.exportLine());
+            // The one part of the friend the pet line does not hold.
+            System.println("FRIEND_LOOK," + mPet.emblem());
+        }
+        try {
+            exportOffers();
+        } catch (e) { }
         exportRecentRing("snap", MAX_SNAPSHOTS, EXPORT_SNAPSHOTS);
         exportRecentRing("session3", MAX_SESSIONS, EXPORT_SESSIONS);
         exportRecentRing("chapter3", MAX_CHAPTERS, EXPORT_CHAPTERS);
         exportCompactLive();
         System.println("FRIEND_EXPORT_END");
+    }
+
+    // ---- what Friend asked, and what it was told ----------------------------
+    // The FRIEND_WALK_OFFER log lines scroll out of Garmin's small log file
+    // within two opens (every exit writes a full export into it; the
+    // 2026-12-17 read found none), so the last few offers are also kept in
+    // Storage and printed inside each export. Five numbers per offer: when,
+    // kind (1 walk, 2 workout), answer (0 nobody, 1 yes, 2 Back, 3 not
+    // answered when Friend closed), and two details. For a walk: the steps
+    // that raised it, and the meters credited from before the yes. For a
+    // workout: the chapter's age in 20-second buckets, and 1 for strength.
+    function noteOffer(kind as Lang.Number, detail as Lang.Number) as Void {
+        try {
+            var kept = [] as Lang.Array<Lang.Number>;
+            var value = Application.Storage.getValue("offers");
+            if (value instanceof Lang.Array) {
+                var old = value as Lang.Array<Lang.Number>;
+                if ((old.size() % OFFER_FIELDS) == 0) {
+                    var first = old.size() - (MAX_OFFERS - 1) * OFFER_FIELDS;
+                    if (first < 0) { first = 0; }
+                    for (var i = first; i < old.size(); i += 1) { kept.add(old[i]); }
+                }
+            }
+            kept.add(Time.now().value());
+            kept.add(kind);
+            kept.add(3);
+            kept.add(detail);
+            kept.add(0);
+            Application.Storage.setValue("offers", kept as Application.Storage.ValueType);
+            mOfferOpen = true;
+        } catch (e) {
+            System.println("FRIEND_OFFER_SAVE_ERROR," + e.getErrorMessage());
+        }
+    }
+
+    function answerOffer(answer as Lang.Number, extra as Lang.Number) as Void {
+        if (!mOfferOpen) { return; }
+        mOfferOpen = false;
+        try {
+            var value = Application.Storage.getValue("offers");
+            if (!(value instanceof Lang.Array)) { return; }
+            var rows = value as Lang.Array<Lang.Number>;
+            var size = rows.size();
+            if (size < OFFER_FIELDS) { return; }
+            rows[size - 3] = answer;
+            rows[size - 1] = extra;
+            Application.Storage.setValue("offers", rows as Application.Storage.ValueType);
+        } catch (e) {
+            System.println("FRIEND_OFFER_SAVE_ERROR," + e.getErrorMessage());
+        }
+    }
+
+    function exportOffers() as Void {
+        var value = Application.Storage.getValue("offers");
+        if (!(value instanceof Lang.Array)) { return; }
+        var rows = value as Lang.Array<Lang.Number>;
+        var count = rows.size() / OFFER_FIELDS;
+        if (count < 1) { return; }
+        var shown = (count < EXPORT_OFFERS) ? count : EXPORT_OFFERS;
+        var line = "FRIEND_OFFERS," + shown;
+        for (var i = (count - shown) * OFFER_FIELDS; i < count * OFFER_FIELDS; i += 1) {
+            line += "," + rows[i];
+        }
+        System.println(line);
     }
 
     function exportDevice() as Void {
@@ -1492,6 +1569,13 @@ class WristDiaryView extends WatchUi.View {
 
     // Meet the pet, or the egg it has not hatched from yet.
     function beginPet() as Void {
+        var adopted = false;
+        if (!mPet.exists()) {
+            // A build made to bring a saved friend back (scripts/friend-adopt.ps1)
+            // carries one; every other build carries an empty list.
+            var saved = friendAdoptPet();
+            if (saved.size() > 0) { adopted = mPet.adopt(saved, friendAdoptEmblem()); }
+        }
         if (!mPet.exists()) {
             mScreen = SCREEN_EGG;
             return;
@@ -1508,6 +1592,7 @@ class WristDiaryView extends WatchUi.View {
         } else {
             mGreeting = mVoice.hello(hourNow(), voice, mSalt);
         }
+        if (adopted) { mGreeting = "I remember you!"; }
         // A reward the wearer never saw (the watch closed Friend, or nobody
         // looked) opens the next visit.
         if (mPet.owedPoints() > 0) {
@@ -2323,11 +2408,13 @@ class WristDiaryView extends WatchUi.View {
         mScreen = SCREEN_WORKOUT_OFFER;
         if (detected) {
             System.println("FRIEND_WORKOUT_OFFER," + mElapsed);
+            noteOffer(2, mChapterAgeBuckets);
             buzz();
         }
     }
 
     function acceptWorkoutOffer() as Void {
+        answerOffer(1, mWorkoutStrength ? 1 : 0);
         mWalkBackfill = 0;
         mWalkBackfillShown = 0;
         if (mWalk.enterWorkoutReady(mWorkoutStrength)) { mWalk.start(); }
@@ -2357,6 +2444,7 @@ class WristDiaryView extends WatchUi.View {
         mOfferStart = mRunStart;
         mOfferDistance0 = mRunDistance0;
         mScreen = SCREEN_WALK_OFFER;
+        noteOffer(1, mSteps - mRunSteps0);
         buzz();
     }
 
@@ -2365,6 +2453,7 @@ class WristDiaryView extends WatchUi.View {
     function endWalkOffer(how as Lang.Number) as Void {
         mWalkOffer = OFFER_DONE;
         System.println("FRIEND_WALK_OFFER_END," + how + "," + mElapsed);
+        answerOffer(how, 0);
         mWalk.close();
         mScreen = homeScreen();
     }
@@ -2380,6 +2469,7 @@ class WristDiaryView extends WatchUi.View {
         mWalkBackfillShown = 0;
         mWalkBackfillSeconds = mElapsed - mOfferStart;
         System.println("FRIEND_WALK_OFFER_END,1," + mElapsed);
+        answerOffer(1, extra);
         if (mWalk.start()) { mWorkoutOffered = true; }
         if (mWalk.isFailed()) {
             mWalkBackfill = 0;

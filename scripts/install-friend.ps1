@@ -1,24 +1,29 @@
 param(
-    [string]$DeviceName = "Forerunner 265",
-    [switch]$SkipBuild
+    # The watch's name under "This PC"; the default comes from -Device.
+    [string]$DeviceName,
+    [switch]$SkipBuild,
+    # fr265 (default) or vivoactive6.
+    [string]$Device = "fr265"
 )
 
 $ErrorActionPreference = "Stop"
 $repo = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$prg = Join-Path $repo "bin\friend\friend-fr265.prg"
+. (Join-Path $PSScriptRoot "friend-device.ps1")
+$deviceInfo = Get-FriendDevice $Device
+if (-not $DeviceName) { $DeviceName = $deviceInfo.Name }
+$prg = Join-Path $repo "bin\friend\friend-$Device.prg"
 $viewSource = Join-Path $repo "garmin-pet\probes\wrist-diary\source\WristDiaryView.mc"
 $versionMatch = Select-String -LiteralPath $viewSource -Pattern 'const APP_VERSION = "([0-9]+\.[0-9]+\.[0-9]+)";' | Select-Object -First 1
 if (-not $versionMatch) { throw "Could not read Friend APP_VERSION from $viewSource" }
 $friendVersion = $versionMatch.Matches[0].Groups[1].Value
 
-if (-not $SkipBuild) { & (Join-Path $PSScriptRoot "build-friend.ps1") }
+if (-not $SkipBuild) { & (Join-Path $PSScriptRoot "build-friend.ps1") -Device $Device }
 if (-not (Test-Path -LiteralPath $prg)) { throw "Friend build was not found at $prg" }
 
 $shell = New-Object -ComObject Shell.Application
-$thisPc = $shell.Namespace(17)
-$device = $thisPc.Items() | Where-Object Name -eq $DeviceName | Select-Object -First 1
-if (-not $device) { throw "$DeviceName is not connected." }
-$storage = $device.GetFolder.Items() | Where-Object Name -eq "Internal Storage" | Select-Object -First 1
+$watch = Find-FriendWatch $shell $DeviceName
+$DeviceName = $watch.Name
+$storage = $watch.GetFolder.Items() | Where-Object Name -eq "Internal Storage" | Select-Object -First 1
 $garmin = $storage.GetFolder.Items() | Where-Object Name -eq "GARMIN" | Select-Object -First 1
 $apps = $garmin.GetFolder.Items() | Where-Object Name -eq "Apps" | Select-Object -First 1
 if (-not $apps) { throw "GARMIN/Apps was not found." }
@@ -82,7 +87,7 @@ $logs = $apps.GetFolder.Items() | Where-Object Name -eq "LOGS" | Select-Object -
 if (-not $logs) {
     Write-Warning "GARMIN/Apps/LOGS was not found; Friend's export will not be logged."
 } else {
-    foreach ($logName in @("friend-fr265.txt", "wrist-diary-fr265.txt")) {
+    foreach ($logName in @($deviceInfo.Logs | ForEach-Object { $_ + ".txt" })) {
         $logItem = $logs.GetFolder.Items() |
             Where-Object { $_.ExtendedProperty("System.FileName") -ieq $logName } |
             Select-Object -First 1
@@ -101,6 +106,6 @@ if (-not $logs) {
     }
 }
 
-Write-Host "[installed] Friend v$friendVersion replaces the Wrist Diary app identity on $DeviceName."
+Write-Host "[installed] Friend v$friendVersion staged on $DeviceName."
 Write-Host "[next] On the watch itself, use its button/control to leave USB mode."
 Write-Host "[next] Let the watch finish syncing/updating the staged app before unplugging or opening Friend."

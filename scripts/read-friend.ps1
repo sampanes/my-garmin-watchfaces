@@ -1,24 +1,31 @@
 param(
-    [string]$DeviceName = "Forerunner 265"
+    # The watch's name under "This PC"; the default comes from -Device.
+    [string]$DeviceName,
+    # fr265 (default) or vivoactive6. Each watch reads into its own folder
+    # under bin\, so two wearers never share an archive.
+    [string]$Device = "fr265"
 )
 
 $ErrorActionPreference = "Stop"
 $repo = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$stamp = Get-Date -Format "yyyyMMdd-HHmmss"
-$outDir = Join-Path $repo "bin\friend\downloads\$stamp"
-New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+. (Join-Path $PSScriptRoot "friend-device.ps1")
+$deviceInfo = Get-FriendDevice $Device
+if (-not $DeviceName) { $DeviceName = $deviceInfo.Name }
+$dataRoot = Join-Path $repo ("bin\" + $deviceInfo.Data)
 
 $shell = New-Object -ComObject Shell.Application
-$thisPc = $shell.Namespace(17)
-$device = $thisPc.Items() | Where-Object Name -eq $DeviceName | Select-Object -First 1
-if (-not $device) { throw "$DeviceName is not connected." }
-$storage = $device.GetFolder.Items() | Where-Object Name -eq "Internal Storage" | Select-Object -First 1
+$watch = Find-FriendWatch $shell $DeviceName
+$DeviceName = $watch.Name
+$stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+$outDir = Join-Path $dataRoot "downloads\$stamp"
+New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+$storage = $watch.GetFolder.Items() | Where-Object Name -eq "Internal Storage" | Select-Object -First 1
 $garmin = $storage.GetFolder.Items() | Where-Object Name -eq "GARMIN" | Select-Object -First 1
 $apps = $garmin.GetFolder.Items() | Where-Object Name -eq "Apps" | Select-Object -First 1
 $logs = $apps.GetFolder.Items() | Where-Object Name -eq "LOGS" | Select-Object -First 1
 if (-not $logs) { throw "GARMIN/Apps/LOGS was not found." }
 
-$logBases = @("wrist-diary-fr265", "friend-fr265")
+$logBases = @($deviceInfo.Logs)
 $destination = $shell.Namespace($outDir)
 $selectedBase = $null
 foreach ($base in $logBases) {
@@ -93,7 +100,14 @@ $live = @(ConvertFrom-FriendLive4 (Get-FriendSectionLines $block "live4"))
 if ($live.Count -eq 0) { $live = @(Read-FriendCsvSection $block "live3") }
 if ($live.Count -eq 0) { $live = @(Read-FriendCsvSection $block "live") }
 $pet = Read-FriendPet $block
-if ($pet) { $pet | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outDir "pet.json") }
+$look = Read-FriendLook $block
+if ($pet) {
+    # pet.json is the whole friend: friend-adopt.ps1 can bring it back from this file.
+    if ($look) { $pet | Add-Member -NotePropertyName emblem -NotePropertyValue $look.emblem }
+    $pet | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outDir "pet.json")
+}
+$offers = @(Read-FriendOffers $block)
+$offers | Export-Csv (Join-Path $outDir "offers.csv") -NoTypeInformation
 $snapshots | Export-Csv (Join-Path $outDir "snapshots.csv") -NoTypeInformation
 $sessions | Export-Csv (Join-Path $outDir "sessions.csv") -NoTypeInformation
 $chapters | Export-Csv (Join-Path $outDir "chapters.csv") -NoTypeInformation
@@ -101,7 +115,7 @@ $live | Export-Csv (Join-Path $outDir "live.csv") -NoTypeInformation
 
 # Each export only carries the newest records, so every read also grows a
 # permanent archive; repeated reads add up to the whole history.
-$archiveDir = Join-Path $repo "bin\friend\archive"
+$archiveDir = Join-Path $dataRoot "archive"
 New-Item -ItemType Directory -Force -Path $archiveDir | Out-Null
 $newRows = @(
     Add-FriendArchive (Join-Path $archiveDir "snapshots.csv") $snapshots "epoch"
@@ -109,6 +123,9 @@ $newRows = @(
     Add-FriendArchive (Join-Path $archiveDir "chapters.csv") $chapters "start_epoch"
     Add-FriendArchive (Join-Path $archiveDir "live.csv") $live "epoch"
 )
+# An offer still open when Friend closed stays in the archive as it was first
+# seen; the downloads folder has every read's own offers.csv.
+$newOffers = Add-FriendArchive (Join-Path $archiveDir "offers.csv") $offers "epoch"
 
 Write-Host "[copied] $outDir"
 Write-Host "[export] Friend v$appVersion schema=$schemaVersion"
@@ -123,6 +140,16 @@ if ($pet) {
     $shown = if ($reached -ge $gate) { $gate - 1 } else { $reached }
     Write-Host "[pet] $($pet.xp) XP, band $shown $(Get-BandName $shown), mood $($pet.mood), warmth $($pet.warm), shields $($pet.shields), $($pet.ch_total) chapters, $($pet.active_days) active days, trail $($pet.walk_m) m in $($pet.walk_count) walks"
     if ($reached -ge $gate) { Write-Host "[pet] enough XP to evolve (band $gate): confirm it on the GROWING card" }
+}
+if ($pet) { Write-Host "[backup] $(Join-Path $outDir 'pet.json') is the whole friend; build-friend.ps1 -Adopt <that file> brings it back." }
+if ($offers.Count -gt 0) {
+    Write-Host "`nWhat Friend asked (newest last; $newOffers new)"
+    $offers | Select-Object @{ Name = "when"; Expression = {
+            [DateTimeOffset]::FromUnixTimeSeconds($_.epoch).ToLocalTime().ToString("MM-dd HH:mm") } },
+        kind,answer,run_steps,backfill_m,chapter_buckets,strength |
+        Format-Table -AutoSize
+} elseif ($schemaVersion -match '^\d+$' -and [int]$schemaVersion -ge 7) {
+    Write-Host "[offers] Friend has not asked WALKING? or WORKING OUT? since 0.14.0 was installed."
 }
 if ($snapshots.Count -gt 0) {
     Write-Host "`nLatest check-in"

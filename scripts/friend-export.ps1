@@ -26,6 +26,55 @@ function Read-FriendPet([string[]]$Block) {
     return [pscustomobject]$pet
 }
 
+# Format 7 (Friend 0.14.0) adds FRIEND_LOOK,<emblem>: the one part of the
+# friend the pet line does not hold. $null for an export without it.
+function Read-FriendLook([string[]]$Block) {
+    $line = @($Block | Where-Object { $_ -like "FRIEND_LOOK,*" }) | Select-Object -First 1
+    if (-not $line) { return $null }
+    $parts = $line -split ","
+    $look = [ordered]@{ emblem = [int]$parts[1] }
+    if ($parts.Count -ge 3) { $look["swipes"] = [int]$parts[2] }
+    return [pscustomobject]$look
+}
+
+# Format 7 also adds FRIEND_OFFERS,<n>, then five numbers per offer: the last
+# few times Friend asked WALKING? or WORKING OUT? and what it was told. See
+# noteOffer in WristDiaryView.mc.
+$FriendOfferKinds = @{ 1 = "walk"; 2 = "workout" }
+$FriendOfferAnswers = @{ 0 = "nobody answered"; 1 = "yes"; 2 = "Back"; 3 = "unanswered when Friend closed" }
+function Read-FriendOffers([string[]]$Block) {
+    $line = @($Block | Where-Object { $_ -like "FRIEND_OFFERS,*" }) | Select-Object -First 1
+    if (-not $line) { return @() }
+    $parts = @($line -split ",")
+    $count = [int]$parts[1]
+    $rows = @()
+    for ($i = 0; $i -lt $count; $i += 1) {
+        $at = 2 + $i * 5
+        if ($at + 4 -ge $parts.Count) { break }
+        $kind = [int]$parts[$at + 1]
+        $answer = [int]$parts[$at + 2]
+        $row = [ordered]@{
+            epoch = [long]$parts[$at]
+            kind = if ($FriendOfferKinds.ContainsKey($kind)) { $FriendOfferKinds[$kind] } else { "kind $kind" }
+            answer = if ($FriendOfferAnswers.ContainsKey($answer)) { $FriendOfferAnswers[$answer] } else { "answer $answer" }
+            answer_code = $answer
+            run_steps = ""
+            backfill_m = ""
+            chapter_buckets = ""
+            strength = ""
+        }
+        if ($kind -eq 1) {
+            $row.run_steps = [int]$parts[$at + 3]
+            $row.backfill_m = [int]$parts[$at + 4]
+        } else {
+            $row.chapter_buckets = [int]$parts[$at + 3]
+            $row.strength = [int]$parts[$at + 4]
+        }
+        $rows += [pscustomobject]$row
+    }
+    return $rows
+}
+
 # The newest complete export in the log, or $null.
 function Get-FriendExportBlock([string[]]$Lines) {
     $begin = -1

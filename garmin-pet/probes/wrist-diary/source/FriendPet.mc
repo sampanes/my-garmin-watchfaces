@@ -425,6 +425,28 @@ class FriendPet {
         return remembered;
     }
 
+    // A saved friend comes back: the 32 numbers of an export's FRIEND_PET
+    // line, carried in a build made by scripts/friend-adopt.ps1. Only a watch
+    // with no friend takes one in, so this can never replace a living one, and
+    // a save from a newer layout is refused instead of misread.
+    function adopt(saved as Lang.Array<Lang.Number>, emblem as Lang.Number) as Lang.Boolean {
+        if (mAlive || saved.size() != SIZE) { return false; }
+        if (saved[P_V] < 1 || saved[P_V] > VERSION || saved[P_BORN] <= 0) { return false; }
+        for (var i = 0; i < SIZE; i += 1) { mS[i] = saved[i]; }
+        // The reward it was owed was shown, or lost, on the watch it left.
+        mS[P_OWED_POINTS] = 0;
+        mS[P_OWED_BAND] = 0;
+        mS[P_OWED_FLAMES] = 0;
+        mS[P_OWED_SECONDS] = 0;
+        mS[P_OWED_FLAGS] = 0;
+        mAlive = true;
+        mLocked = false;
+        save();
+        if (emblem >= 0) { setEmblem(emblem); }
+        System.println("FRIEND_ADOPT," + mS[P_XP] + "," + band());
+        return true;
+    }
+
     function clearOwed() as Void {
         if (mS[P_OWED_POINTS] == 0) { return; }
         mS[P_OWED_POINTS] = 0;

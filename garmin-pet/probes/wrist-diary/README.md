@@ -1,5 +1,16 @@
 # Friend (formerly Wrist Diary)
 
+> **For the home PC: 0.14.0 needs a build.** It was written on a machine with no SDK, on top
+> of the 0.13.1 that builds. It adds a way to bring a saved friend back and keeps what Friend
+> asked (`WALKING?`, `WORKING OUT?`) inside the export (see 0.14.0 under Versions). New and
+> uncompiled: the file `FriendAdopt.mc` (two global functions, one returning an empty typed
+> array literal), `FriendPet.adopt`, and in `WristDiaryView.mc` `noteOffer`, `answerOffer`,
+> `exportOffers` (an array read back from `Storage`, changed in place and stored again) and
+> the adopt lines at the top of `beginPet`. `scripts/build-friend.ps1` gained `-Device` and
+> `-Adopt` and was only syntax-checked here, like `install-friend.ps1` and `read-friend.ps1`.
+> After a build: the export marker should read `FRIEND_EXPORT_BEGIN,7,0.14.0`, and
+> `read-friend.ps1` prints a "What Friend asked" table once Friend has asked something.
+>
 > **0.13.1** clarifies the shared screen text, including effort messages, daily progress,
 > rewards, activity instructions, and recording errors.
 >
@@ -12,7 +23,9 @@
 > notes below stand as they were written before it. One thing the export showed: the
 > `FRIEND_WALK_OFFER*` lines do not survive. Every exit writes a full export (about 4 KB)
 > into a log that keeps about 10 KB, so a session's event lines are gone two opens later.
-> Whether the `WALKING?` card has ever fired is not known from the log.
+> The `WALKING?` card has fired on the watch at least once (seen 2026-12-28, at the gym while
+> sitting on a bench, and dismissed): a false alarm the log could not show. 0.14.0 keeps the
+> offers in the export for that reason.
 >
 > All four were written on a machine with no SDK. 0.12.0 is the `WALKING?` card (see Versions); new and
 > uncompiled when written: `using Toybox.Attention` in the view with `Attention.vibrate` (the call is
@@ -63,7 +76,7 @@ installing it replaces that prototype instead of adding another app slot.
 
 ## Versions
 
-Friend uses `major.minor.patch` versions. The current version is `0.13.1`, shown beside `FRIEND`
+Friend uses `major.minor.patch` versions. The current version is `0.14.0`, shown beside `FRIEND`
 at the top of the DEBUG DATA card (Up once from home) and included in every export marker. The earlier unlabelled first
 dogfood build is treated as `0.1.0`. A `0.3.1` export may appear in old logs: it was a local
 build that never reached git, and `0.4.0` was built on `0.3.0` instead. Increase the patch number for fixes, minor for compatible
@@ -96,6 +109,39 @@ and changes nothing stored. The DEBUG DATA card still works for an export mid-se
 closed can show whether the close followed a hide that never got its show back. The 2026-10-31
 [field log](../../field-logs/2026-10-31_friend-export.md) counted 3 hides in each such session and
 could say no more. No stored data or export format change.
+
+**0.14.0 -- A friend can come back, and the export remembers what Friend asked (unbuilt):**
+two things, both about not losing what the watch knows.
+
+*Adopt.* The friend is 32 numbers plus a belly emblem, and until now nothing could put them
+back: uninstalling Friend, resetting or replacing the watch, or a rewrite under a new file name
+lost the friend for good. Every export already carried the 32 numbers (`FRIEND_PET`); it now
+carries the emblem too (`FRIEND_LOOK,<emblem>`), and `read-friend.ps1` writes both to
+`pet.json`. `build-friend.ps1 -Adopt <pet.json>` makes one build that carries that friend
+(`FriendAdopt.mc`, written by `scripts/friend-adopt.ps1` and put back to its empty form when
+the build ends). On a watch with no friend, that build skips the egg and opens with the saved
+one saying `I remember you!`; on a watch that has a friend it changes nothing, so it can never
+replace a living one. A save from a newer layout is refused. The reward the friend was owed is
+dropped, since it belonged to the watch it left. Install a normal build afterwards. The
+steps are under "Bring a friend back" below.
+
+*Offers.* Friend logged every `WALKING?` and `WORKING OUT?` it raised, but the log holds about
+two exports and every exit writes one, so those lines were gone two opens later. The last six
+offers are now kept in Storage under `offers` and the newest four are printed in each export
+as `FRIEND_OFFERS,<n>` followed by five numbers per offer: when, kind (1 walk, 2 workout),
+answer (0 nobody, 1 yes, 2 Back, 3 unanswered when Friend closed), then for a walk the steps
+that raised it and the meters credited from before the yes, for a workout the chapter's age in
+20-second buckets and 1 for strength. Only offers Friend raised itself are kept, not a gym
+workout started by hand. `read-friend.ps1` prints them and archives them as `offers.csv`.
+
+The export is format 7. To stay under the log's size it sends the newest 27 live rows (nine
+minutes) where it sent 30; nothing else moved. Stored data gains one key (`offers`); the pet's
+layout is unchanged. The build and install scripts take `-Device vivoactive6`, and each watch
+reads into its own folder (`bin/friend` for the FR265, `bin/friend-vivoactive6`), because the
+archive merges rows by timestamp and two wearers must not share one. The manifest still lists
+only the FR265: the second watch comes with the next version.
+`scripts/test-friend-adopt.ps1` checks the adopt file number for number and that the committed
+one is empty.
 
 **0.13.0 -- Gym workouts:** while Friend is observing, a sustained effort chapter of about
 three minutes without a current walking run offers `WORKING OUT?`. UP/DOWN selects Cardio or
@@ -351,6 +397,25 @@ from sensed evidence without a workout chooser or care chore.
 .\scripts\build-friend.ps1
 .\scripts\install-friend.ps1
 ```
+
+### Bring a friend back
+
+A friend that was read off a watch at least once can be put on any watch that has none:
+
+```powershell
+.\scripts\read-friend.ps1                        # while the old watch (or the old install) still works
+.\scripts\build-friend.ps1 -Adopt bin\friend\downloads\<stamp>\pet.json
+.\scripts\install-friend.ps1 -SkipBuild
+# open Friend once on the watch: it says "I remember you!"
+.\scripts\build-friend.ps1                       # then a normal build
+.\scripts\install-friend.ps1 -SkipBuild
+```
+
+`install-friend.ps1` refuses to replace a different `friend-<device>.prg` that is still staged
+on the watch, so let the watch take the adopt build in before staging the normal one. Keep a
+`pet.json` from time to time: it is the only copy of the friend outside the watch, and it is
+under 1 KB. A friend read from an export older than 0.14.0 comes back with the watch's default
+emblem, which the new-look path can change.
 
 The build is `bin/friend/friend-fr265.prg`. The installer copies it and the required empty
 `wrist-diary-fr265.txt` log through the watch's MTP interface. Garmin retains that original log
