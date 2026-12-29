@@ -169,7 +169,7 @@ Examples:
 
 - High confidence: "Squats. Twelve. Keep moving."
 - Low confidence: "No idea what that was. It counts."
-- Motion unclear but HR rising: "Wrist says nothing. Heart says work."
+- Motion unclear but HR rising: "Heart rate's up."
 
 ### 4. Reward summary
 

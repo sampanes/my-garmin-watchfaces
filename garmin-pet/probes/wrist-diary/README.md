@@ -1,5 +1,8 @@
 # Friend (formerly Wrist Diary)
 
+> **0.13.1** clarifies the shared screen text, including effort messages, daily progress,
+> rewards, activity instructions, and recording errors.
+>
 > **0.13.0 builds for the FR265** with indoor Cardio and Strength recording. It still needs
 > a physical workout and Garmin Connect sync to confirm both activity labels.
 >
@@ -60,7 +63,7 @@ installing it replaces that prototype instead of adding another app slot.
 
 ## Versions
 
-Friend uses `major.minor.patch` versions. The current version is `0.13.0`, shown beside `FRIEND`
+Friend uses `major.minor.patch` versions. The current version is `0.13.1`, shown beside `FRIEND`
 at the top of the DEBUG DATA card (Up once from home) and included in every export marker. The earlier unlabelled first
 dogfood build is treated as `0.1.0`. A `0.3.1` export may appear in old logs: it was a local
 build that never reached git, and `0.4.0` was built on `0.3.0` instead. Increase the patch number for fixes, minor for compatible
@@ -105,6 +108,12 @@ including the time before accepting the offer. The FIT starts when recording is 
 start manually before a class to capture its full duration. Walking retains its existing
 GPS, Walking FIT type, and trail credit. There is no change to stored data or export format.
 The [workout preview](preview/11-workout.png) shows the new cards.
+
+**0.13.1 -- Clearer screen text:** effort summaries say `3 min of effort!`, daily progress
+uses a goal label, warmth is labeled momentum, and the reward card says `XP EARNED`.
+The activity screens use clearer button hints, recording states and error messages.
+The four personality voice packs retain their individual character. No data or recording
+behavior changes.
 
 **0.12.0 -- "Walking?" (unbuilt):** open Friend, start walking without pressing anything, and
 after about two minutes it buzzes once and asks `WALKING?`. START records it as a Friend Walk
@@ -275,7 +284,7 @@ under its own Storage key, `emblem`, because the 32-number save is full.
   close it at the last strong evidence, excluding a forgotten-at-the-desk tail. Friend never names
   the activity: lifting, stress, chores, and other everyday movement remain deliberately indistinguishable.
 - During a chapter the friend speaks in its voice (`With you.` is one of the lines). Afterward it
-  says `I saw N min.` and remembers the chapter at the next check-in. Memories never decay and
+  says `N min of effort!` and remembers the chapter at the next check-in. Memories never decay and
   skipped days carry no penalty.
 - Since 0.12.0 Friend asks `WALKING?` once when the steps say so (see Versions). Since
   0.13.0 it can also offer Cardio or Strength for a sustained effort without a walking run.

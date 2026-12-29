@@ -1191,6 +1191,7 @@ class WalkStub:
         self.quality = "GOOD"
         self.indoor = False
         self.strength = False
+        self.error = "Couldn't save"
         self.__dict__.update(kw)
 
     def isRecording(self):
@@ -1209,7 +1210,7 @@ class WalkStub:
         return self.saved
 
     def errorText(self):
-        return "SAVE ERR"
+        return self.error
 
     def qualityText(self):
         return self.quality
@@ -1222,7 +1223,7 @@ class WalkStub:
 
 
 class FriendView:
-    APP_VERSION = "0.13.0"
+    APP_VERSION = "0.13.1"
 
     def __init__(self, **kw):
         self.mArt = FriendArt()
@@ -1417,19 +1418,19 @@ class FriendView:
 
     def snackName(self, minutes):
         if minutes >= 30:
-            return "FULL"
+            return "GOAL MET"
         if minutes > 0:
-            return "SNACKED"
-        return "PECKISH"
+            return "MAKING PROGRESS"
+        return "FRESH START"
 
     def warmName(self, warm):
         if warm >= 90:
-            return "IN THE ZONE"
+            return "Momentum: high"
         if warm >= 70:
-            return "WARMED UP"
+            return "Momentum: strong"
         if warm >= 40:
-            return "LOOSE"
-        return "RUSTY BUT FINE"
+            return "Momentum: steady"
+        return "Momentum: low"
 
     def paletteName(self, pal):
         return PALETTE_NAMES[pal % len(PALETTE_NAMES)]
@@ -1467,9 +1468,13 @@ class FriendView:
             return "NO PET YET"
         return "XP " + str(self.mPet.xp()) + "  B" + str(self.mBand) + "  M" + str(self.mMood)
 
+    def effortCountText(self):
+        count = self.mPet.memories()
+        return str(count) + (" effort" if count == 1 else " efforts")
+
     def rewardDetail(self, hatch):
         if hatch:
-            return str(self.mPet.memories()) + " memories"
+            return self.effortCountText()
         if self.mEvoReady:
             return "START evolve" if self.mOffersEvolve else "ready to evolve!"
         minutes = div(self.mPet.owedSeconds() + 30, 60)
@@ -1477,7 +1482,7 @@ class FriendView:
             minutes = 1
         text = str(minutes) + " min"
         if (self.mPet.owedFlags() % 2) == 1:
-            text += "  first today"
+            text += " + bonus"
         return text
 
     # ---- mirrored drawing ---------------------------------------------------
@@ -1670,7 +1675,7 @@ class FriendView:
         self.drawCenteredLine(dc, centerX, div(height * 73, 100), self.nextText(self.mBand + 1),
                               C_GOLD, [FONT_TINY, FONT_XTINY])
         self.drawCenteredLine(dc, centerX, div(height * 82, 100),
-                              "" + str(self.mPet.memories()) + " memories", LT_GRAY,
+                              self.effortCountText(), LT_GRAY,
                               [FONT_XTINY])
         if self.mEvoReady:
             self.drawCenteredLine(dc, centerX, div(height * 90, 100), "START evolve", C_MINT,
@@ -1734,11 +1739,11 @@ class FriendView:
         points = self.mPet.owedPoints()
         lit = self.mPet.owedFlames()
         hatch = (lit == 0)
-        title = "LAST TIME"
+        title = "LAST REWARD"
         if hatch:
             title = "HATCHED!"
         elif self.mRewardExit:
-            title = "EFFORT SNACK"
+            title = "XP EARNED"
         self.drawCenteredLine(dc, centerX, div(height * 9, 100), title, C_ACCENT, [FONT_XTINY])
         self.drawPet(dc, centerX, div(height * 43, 100), 66, FACE_JOY, POSE_HOP)
         self.drawCenteredLine(dc, centerX, div(height * 55, 100), "+" + str(points) + " XP",
@@ -1782,7 +1787,7 @@ class FriendView:
                               "new: " + self.unlockWords(self.mBand), C_GOLD,
                               [FONT_TINY, FONT_XTINY])
         self.drawCenteredLine(dc, centerX, div(height * 86, 100),
-                              "START evolve" if self.mOffersEvolve else "START ok",
+                              "START evolve" if self.mOffersEvolve else "START continue",
                               DK_GRAY, [FONT_XTINY])
         self.drawStartHint(dc)
 
@@ -1849,13 +1854,13 @@ class FriendView:
                           self.mPickPal)
         self.mArt.setEmblem(self.mPickEmblem, 1)
         self.mArt.setPose(FACE_SUNNY, POSE_IDLE, self.mFrame)
-        self.drawCenteredLine(dc, centerX, div(height * 10, 100), "BELLY MARK", C_GOLD,
+        self.drawCenteredLine(dc, centerX, div(height * 10, 100), "BELLY BADGE", C_GOLD,
                               [FONT_XTINY])
         self.mArt.drawStanding(dc, centerX, div(height * 52, 100), 100)
         self.drawCenteredLine(dc, centerX, div(height * 62, 100),
                               self.emblemName(self.mPickEmblem), WHITE,
                               [FONT_MEDIUM, FONT_SMALL])
-        self.drawCenteredLine(dc, centerX, div(height * 74, 100), "UP/DOWN mark", LT_GRAY,
+        self.drawCenteredLine(dc, centerX, div(height * 74, 100), "UP/DOWN badge", LT_GRAY,
                               [FONT_XTINY])
         self.drawCenteredLine(dc, centerX, div(height * 84, 100), "START keep", C_MINT,
                               [FONT_TINY, FONT_XTINY])
@@ -1915,10 +1920,11 @@ class FriendView:
 
         hr = str(self.mHeartRate) if self.mHeartRate > 0 else "--"
         self.drawCenteredLine(dc, centerX, div(height * 79, 100),
-                              "HR " + hr if indoor else self.walkDistanceText() + "   HR " + hr, LT_GRAY,
+                              ("HR " + hr if indoor else self.walkDistanceText() + "   HR " + hr)
+                              if recording else "UP gym workout", LT_GRAY,
                               [FONT_SMALL, FONT_TINY, FONT_XTINY])
         self.drawCenteredLine(dc, centerX, div(height * 89, 100),
-                              "START finish" if recording else "START go   UP gym",
+                              "START finish" if recording else "START walk",
                               LT_GRAY, [FONT_XTINY])
         self.drawStartHint(dc)
 
@@ -1933,7 +1939,7 @@ class FriendView:
         self.drawCenteredLine(dc, centerX, div(height * 60, 100),
                               "< STRENGTH >" if self.mWorkoutStrength else "< CARDIO >", C_MINT,
                               [FONT_MEDIUM, FONT_SMALL])
-        self.drawCenteredLine(dc, centerX, div(height * 70, 100), "UP/DOWN change", LT_GRAY,
+        self.drawCenteredLine(dc, centerX, div(height * 70, 100), "UP/DOWN choose", LT_GRAY,
                               [FONT_TINY, FONT_XTINY])
         self.drawCenteredLine(dc, centerX, div(height * 80, 100), "START record", C_MINT,
                               [FONT_SMALL, FONT_TINY])
@@ -1953,9 +1959,9 @@ class FriendView:
         self.drawCenteredLine(dc, centerX, div(height * 50, 100), "WALKING?", C_GOLD,
                               [FONT_MEDIUM, FONT_SMALL])
         self.drawCenteredLine(dc, centerX, div(height * 62, 100),
-                              "I saw " + str(minutes) + " min so far.", LT_GRAY,
+                              str(minutes) + " min so far", LT_GRAY,
                               [FONT_TINY, FONT_XTINY])
-        self.drawCenteredLine(dc, centerX, div(height * 74, 100), "START record it", C_MINT,
+        self.drawCenteredLine(dc, centerX, div(height * 74, 100), "START record", C_MINT,
                               [FONT_SMALL, FONT_TINY])
         self.drawCenteredLine(dc, centerX, div(height * 86, 100), "BACK not now", LT_GRAY,
                               [FONT_XTINY])
@@ -1972,10 +1978,10 @@ class FriendView:
         self.drawCenteredLine(dc, centerX, div(height * 53, 100), "DONE?" if indoor else "END WALK?", WHITE,
                               [FONT_MEDIUM, FONT_SMALL])
         self.drawCenteredLine(dc, centerX, div(height * 66, 100),
-                              "too short to keep" if tooShort else "recording continues",
+                              "Walk too short" if tooShort else "Still recording",
                               C_GOLD, [FONT_SMALL, FONT_TINY])
         self.drawCenteredLine(dc, centerX, div(height * 80, 100),
-                              "START drop it" if tooShort else "START save", C_MINT,
+                              "START discard" if tooShort else "START save", C_MINT,
                               [FONT_SMALL, FONT_TINY])
         self.drawCenteredLine(dc, centerX, div(height * 90, 100),
                               "BACK resume",
@@ -1994,10 +2000,10 @@ class FriendView:
             headline = "SAVE FAILED" if indoor else "WALK FAILED"
             detail = self.mWalk.errorText()
         elif not kept:
-            headline = "NO WALK KEPT"
-            detail = "too short"
+            headline = "WALK DISCARDED"
+            detail = "Walk too short"
         elif not indoor and self.mPet.exists():
-            detail = "SAVED   TRAIL " + self.kmText(self.mPet.trailMeters())
+            detail = "Saved! Trail " + self.kmText(self.mPet.trailMeters())
             if self.mWalkBackfillShown > 0:
                 detail = "TRAIL +" + self.kmText(self.mWalk.distanceMeters() +
                                                  self.mWalkBackfillShown)
@@ -2100,13 +2106,17 @@ def write_sheets(out):
             face=FACE_EFFORT, pose=POSE_RUN, line="Now we're working.", mHeartRate=108,
             mChapterActive=True, mPendingFlames=2, mPending=23, mFrame=1)),
         ("in a chapter, hard", render(
-            mMood=92, face=FACE_EFFORT, pose=POSE_RUN, line="Heart says work.",
+            mMood=92, face=FACE_EFFORT, pose=POSE_RUN, line="Heart rate's up.",
             mHeartRate=142, mChapterActive=True, mPendingFlames=3, mPending=41, mFrame=2)),
         ("asleep at night", render(
             mMood=60, face=FACE_SLEEP, pose=POSE_SLEEP, line="zzz", hour=23, mFrame=5)),
         ("chapter just closed", render(
             face=FACE_JOY, pose=POSE_HOP, line="+37 XP", mFrame=3,
             mPet=PetStub(xp_=409))),
+        ("effort remembered", render(line="3 min of effort!", face=FACE_JOY)),
+        ("early effort", render(line="I feel your effort!", face=FACE_EFFORT)),
+        ("export complete", render(line="Data exported.")),
+        ("evolution ready", render(line="DOWN twice to evolve", mEvoReady=True)),
     ]
     sheet(cells, 4, os.path.join(out, "2-home.png"))
 
@@ -2130,6 +2140,10 @@ def write_sheets(out):
         ("card: today, a quiet day", render(
             mScreen=SCREEN_TODAY, mMood=48, hour=22,
             mPet=PetStub(day_minutes=0, warm=52, shields_=2))),
+        ("card: today, goal met", render(
+            mScreen=SCREEN_TODAY, mPet=PetStub(day_minutes=30, warm=75))),
+        ("card: today, fresh start", render(
+            mScreen=SCREEN_TODAY, mPet=PetStub(day_minutes=0, warm=20))),
         ("card: growing", render(mScreen=SCREEN_GROWTH)),
         ("card: growing, ready", render(
             mScreen=SCREEN_GROWTH, mEvoReady=True, mPet=PetStub(xp_=702))),
@@ -2209,6 +2223,9 @@ def write_sheets(out):
         ("stray press dropped", render(
             mScreen=SCREEN_WALK_RESULT, mWalk=WalkStub(recording=False, saved=False, seconds=5,
                                                        meters=4))),
+        ("walk: GPS unavailable", render(mScreen=SCREEN_WALK_RESULT,
+                                        mWalk=WalkStub(failed=True, saved=False,
+                                                        error="GPS unavailable"))),
     ]
     sheet(cells, 6, os.path.join(out, "8-walk.png"))
 
@@ -2223,6 +2240,11 @@ def write_sheets(out):
                                   mWalk=WalkStub(indoor=True, strength=True))),
         ("workout saved", render(mScreen=SCREEN_WALK_RESULT,
                                  mWalk=WalkStub(indoor=True, strength=True), mFrame=3)),
+        ("workout couldn't save", render(mScreen=SCREEN_WALK_RESULT,
+                                      mWalk=WalkStub(indoor=True, failed=True, saved=False))),
+        ("workout start blocked", render(mScreen=SCREEN_WALK_RESULT,
+                                       mWalk=WalkStub(indoor=True, failed=True, saved=False,
+                                                       error="Previous session open"))),
     ]
     sheet(cells, 3, os.path.join(out, "11-workout.png"))
 
@@ -2261,7 +2283,7 @@ def write_sheets(out):
             ("misty", 1, FORM_ROUND, 1, FACE_MISTY, POSE_IDLE, 0, "Still here."),
             ("sunny", 1, FORM_ROUND, 1, FACE_SUNNY, POSE_IDLE, 0, "Hey. Welcome."),
             ("radiant", 3, FORM_SLEEK, 2, FACE_RADIANT, POSE_IDLE, 0, "Hi hi hi!"),
-            ("working", 3, FORM_SLEEK, 2, FACE_EFFORT, POSE_IDLE, 2, "Heart says work."),
+            ("working", 3, FORM_SLEEK, 2, FACE_EFFORT, POSE_IDLE, 2, "Heart rate's up."),
             ("proud (the flex)", 3, FORM_ROUND, 5, FACE_JOY, POSE_FLEX, 3, "Hehe!! Again!"),
             ("asleep", 3, FORM_ROUND, 5, FACE_SLEEP, POSE_SLEEP, 5, "zzz"),
             ("a shout (the hop)", 3, FORM_WILD, 4, FACE_JOY, POSE_HOP, 3, "+37 XP"),

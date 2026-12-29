@@ -70,7 +70,7 @@ class FriendVoice {
              ["Heart rate: rude.", "This is effort."],
              ["Strong and steady.", "With you."]],
             // 7 effort, hard
-            [["Heart says work.", "That's the stuff."],
+            [["Heart rate's up.", "That's the stuff."],
              ["BEAST MODE!!", "Unstoppable!!"],
              ["Ow. On your behalf.", "Truly excessive."],
              ["Breathe. Strong.", "Big effort. Good."]],
@@ -125,7 +125,7 @@ class FriendVoice {
              ["Still here.", "Tap me. Or don't."],
              ["No rush.", "I'm here."]],
             // 18 evolution ready
-            [["I feel different...", "DOWN x2 to evolve"]],
+            [["I feel different...", "DOWN twice to evolve"]],
             // 19 hatched
             [["I heard it all."]],
             // 20 woken by a tap

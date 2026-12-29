@@ -14,7 +14,7 @@ using Toybox.WatchUi;
 // The first dogfood build deliberately keeps the old Wrist Diary application UUID.
 // Installing it updates that app slot instead of leaving a third prototype on the watch.
 class WristDiaryView extends WatchUi.View {
-    const APP_VERSION = "0.13.0";
+    const APP_VERSION = "0.13.1";
     const SCHEMA = 3;           // On-watch storage layout.
     const EXPORT_FORMAT = 6;    // Log export layout; friend-export.ps1 holds the columns.
     const LIVE_INTERVAL_SECONDS = 20;
@@ -373,10 +373,11 @@ class WristDiaryView extends WatchUi.View {
 
         var hr = (mHeartRate > 0) ? mHeartRate.toString() : "--";
         drawCenteredLine(dc, centerX, height * 79 / 100,
-                         indoor ? "HR " + hr : walkDistanceText() + "   HR " + hr, Graphics.COLOR_LT_GRAY,
+                         recording ? (indoor ? "HR " + hr : walkDistanceText() + "   HR " + hr)
+                                   : "UP gym workout", Graphics.COLOR_LT_GRAY,
                          [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY]);
         drawCenteredLine(dc, centerX, height * 89 / 100,
-                         recording ? "START finish" : "START go   UP gym",
+                         recording ? "START finish" : "START walk",
                          Graphics.COLOR_LT_GRAY, [Graphics.FONT_XTINY]);
         drawStartHint(dc);
     }
@@ -392,7 +393,7 @@ class WristDiaryView extends WatchUi.View {
         drawCenteredLine(dc, centerX, height * 60 / 100,
                          mWorkoutStrength ? "< STRENGTH >" : "< CARDIO >", C_MINT,
                          [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL]);
-        drawCenteredLine(dc, centerX, height * 70 / 100, "UP/DOWN change", Graphics.COLOR_LT_GRAY,
+        drawCenteredLine(dc, centerX, height * 70 / 100, "UP/DOWN choose", Graphics.COLOR_LT_GRAY,
                          [Graphics.FONT_TINY, Graphics.FONT_XTINY]);
         drawCenteredLine(dc, centerX, height * 80 / 100, "START record", C_MINT,
                          [Graphics.FONT_SMALL, Graphics.FONT_TINY]);
@@ -412,9 +413,9 @@ class WristDiaryView extends WatchUi.View {
         drawPet(dc, centerX, height * 40 / 100, 55, FriendLook.FACE_SUNNY, FriendLook.POSE_RUN);
         drawCenteredLine(dc, centerX, height * 50 / 100, "WALKING?", C_GOLD,
                          [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL]);
-        drawCenteredLine(dc, centerX, height * 62 / 100, "I saw " + minutes + " min so far.",
+        drawCenteredLine(dc, centerX, height * 62 / 100, "" + minutes + " min so far",
                          Graphics.COLOR_LT_GRAY, [Graphics.FONT_TINY, Graphics.FONT_XTINY]);
-        drawCenteredLine(dc, centerX, height * 74 / 100, "START record it", C_MINT,
+        drawCenteredLine(dc, centerX, height * 74 / 100, "START record", C_MINT,
                          [Graphics.FONT_SMALL, Graphics.FONT_TINY]);
         drawCenteredLine(dc, centerX, height * 86 / 100, "BACK not now",
                          Graphics.COLOR_LT_GRAY, [Graphics.FONT_XTINY]);
@@ -433,10 +434,10 @@ class WristDiaryView extends WatchUi.View {
                          [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL]);
         // A walk this short is a stray press, not an activity worth a FIT file.
         drawCenteredLine(dc, centerX, height * 66 / 100,
-                         tooShort ? "too short to keep" : "recording continues", C_GOLD,
+                         tooShort ? "Walk too short" : "Still recording", C_GOLD,
                          [Graphics.FONT_SMALL, Graphics.FONT_TINY]);
         drawCenteredLine(dc, centerX, height * 80 / 100,
-                         tooShort ? "START drop it" : "START save", C_MINT,
+                         tooShort ? "START discard" : "START save", C_MINT,
                          [Graphics.FONT_SMALL, Graphics.FONT_TINY]);
         drawCenteredLine(dc, centerX, height * 90 / 100,
                          "BACK resume",
@@ -456,10 +457,10 @@ class WristDiaryView extends WatchUi.View {
             headline = indoor ? "SAVE FAILED" : "WALK FAILED";
             detail = mWalk.errorText();
         } else if (!kept) {
-            headline = "NO WALK KEPT";
-            detail = "too short";
+            headline = "WALK DISCARDED";
+            detail = "Walk too short";
         } else if (!indoor && mPet.exists()) {
-            detail = "SAVED   TRAIL " + kmText(mPet.trailMeters());
+            detail = "Saved! Trail " + kmText(mPet.trailMeters());
             // A walk that was noticed late: what the trail gained, the part
             // before the yes included (the line above is the recording's own).
             if (mWalkBackfillShown > 0) {
@@ -1655,7 +1656,7 @@ class WristDiaryView extends WatchUi.View {
     // watching, then a greeting, then quiet company.
     function homeLine() as Lang.String {
         var voice = mPet.persona();
-        if (Time.now().value() <= mSavedUntil) { return "Saved."; }
+        if (Time.now().value() <= mSavedUntil) { return "Data exported."; }
         if (mElapsed < mSayUntil) { return mSay; }
         if (mChapterState == CHAPTER_ACTIVE) {
             return mVoice.effort(mPendingFlames, voice, mSalt + mElapsed / 40);
@@ -1663,9 +1664,9 @@ class WristDiaryView extends WatchUi.View {
         if (recentlyRemembered()) {
             var minutes = (mLastChapterDuration + 30) / 60;
             if (minutes < 1) { minutes = 1; }
-            return "I saw " + minutes + " min.";
+            return "" + minutes + " min of effort!";
         }
-        if (effortScore() > 35) { return "I see it."; }
+        if (effortScore() > 35) { return "I feel your effort!"; }
         if (isAsleep()) { return "zzz"; }
         if (mElapsed <= 12) { return mGreeting; }
         var slot = mElapsed / 30;
@@ -1790,19 +1791,18 @@ class WristDiaryView extends WatchUi.View {
         return "awake";
     }
 
-    // Fullness is today's effort minutes. It resets to peckish each day and
-    // never reaches "starving".
+    // Fullness reflects today's effort minutes, with a fresh goal each day.
     function snackName(minutes as Lang.Number) as Lang.String {
-        if (minutes >= 30) { return "FULL"; }
-        if (minutes > 0) { return "SNACKED"; }
-        return "PECKISH";
+        if (minutes >= 30) { return "GOAL MET"; }
+        if (minutes > 0) { return "MAKING PROGRESS"; }
+        return "FRESH START";
     }
 
     function warmName(warm as Lang.Number) as Lang.String {
-        if (warm >= 90) { return "IN THE ZONE"; }
-        if (warm >= 70) { return "WARMED UP"; }
-        if (warm >= 40) { return "LOOSE"; }
-        return "RUSTY BUT FINE";
+        if (warm >= 90) { return "Momentum: high"; }
+        if (warm >= 70) { return "Momentum: strong"; }
+        if (warm >= 40) { return "Momentum: steady"; }
+        return "Momentum: low";
     }
 
     function paletteName(pal as Lang.Number) as Lang.String {
@@ -1893,7 +1893,7 @@ class WristDiaryView extends WatchUi.View {
                          Graphics.COLOR_LT_GRAY, [Graphics.FONT_TINY, Graphics.FONT_XTINY]);
         drawCenteredLine(dc, centerX, height * 73 / 100, nextText(mBand + 1), C_GOLD,
                          [Graphics.FONT_TINY, Graphics.FONT_XTINY]);
-        drawCenteredLine(dc, centerX, height * 82 / 100, "" + mPet.memories() + " memories",
+        drawCenteredLine(dc, centerX, height * 82 / 100, effortCountText(),
                          Graphics.COLOR_LT_GRAY, [Graphics.FONT_XTINY]);
         if (mEvoReady) {
             drawCenteredLine(dc, centerX, height * 90 / 100, "START evolve", C_MINT,
@@ -1965,11 +1965,11 @@ class WristDiaryView extends WatchUi.View {
         var points = mPet.owedPoints();
         var lit = mPet.owedFlames();
         var hatch = (lit == 0);
-        var title = "LAST TIME";
+        var title = "LAST REWARD";
         if (hatch) {
             title = "HATCHED!";
         } else if (mRewardExit) {
-            title = "EFFORT SNACK";
+            title = "XP EARNED";
         }
         drawCenteredLine(dc, centerX, height * 9 / 100, title, C_ACCENT, [Graphics.FONT_XTINY]);
         drawPet(dc, centerX, height * 43 / 100, 66, FriendLook.FACE_JOY, FriendLook.POSE_HOP);
@@ -1998,13 +1998,18 @@ class WristDiaryView extends WatchUi.View {
         drawStartHint(dc);
     }
 
+    function effortCountText() as Lang.String {
+        var count = mPet.memories();
+        return "" + count + (count == 1 ? " effort" : " efforts");
+    }
+
     function rewardDetail(hatch as Lang.Boolean) as Lang.String {
-        if (hatch) { return "" + mPet.memories() + " memories"; }
+        if (hatch) { return effortCountText(); }
         if (mEvoReady) { return rewardOffersEvolve() ? "START evolve" : "ready to evolve!"; }
         var minutes = (mPet.owedSeconds() + 30) / 60;
         if (minutes < 1) { minutes = 1; }
         var text = "" + minutes + " min";
-        if ((mPet.owedFlags() % 2) == 1) { text += "  first today"; }
+        if ((mPet.owedFlags() % 2) == 1) { text += " + bonus"; }
         return text;
     }
 
@@ -2024,7 +2029,7 @@ class WristDiaryView extends WatchUi.View {
         drawCenteredLine(dc, centerX, height * 75 / 100, "new: " + unlockWords(mBand), C_GOLD,
                          [Graphics.FONT_TINY, Graphics.FONT_XTINY]);
         drawCenteredLine(dc, centerX, height * 86 / 100,
-                         rewardOffersEvolve() ? "START evolve" : "START ok",
+                         rewardOffersEvolve() ? "START evolve" : "START continue",
                          Graphics.COLOR_DK_GRAY, [Graphics.FONT_XTINY]);
         drawStartHint(dc);
     }
@@ -2175,12 +2180,12 @@ class WristDiaryView extends WatchUi.View {
         mArt.setLook(petStage(), mBand, mPet.form(), mPet.evos(), mPickPal);
         mArt.setEmblem(mPickEmblem, 1);
         mArt.setPose(FriendLook.FACE_SUNNY, FriendLook.POSE_IDLE, mFrame);
-        drawCenteredLine(dc, centerX, height * 10 / 100, "BELLY MARK", C_GOLD,
+        drawCenteredLine(dc, centerX, height * 10 / 100, "BELLY BADGE", C_GOLD,
                          [Graphics.FONT_XTINY]);
         mArt.drawStanding(dc, centerX, height * 52 / 100, 100);
         drawCenteredLine(dc, centerX, height * 62 / 100, emblemName(mPickEmblem),
                          Graphics.COLOR_WHITE, [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL]);
-        drawCenteredLine(dc, centerX, height * 74 / 100, "UP/DOWN mark",
+        drawCenteredLine(dc, centerX, height * 74 / 100, "UP/DOWN badge",
                          Graphics.COLOR_LT_GRAY, [Graphics.FONT_XTINY]);
         drawCenteredLine(dc, centerX, height * 84 / 100, "START keep", C_MINT,
                          [Graphics.FONT_TINY, Graphics.FONT_XTINY]);

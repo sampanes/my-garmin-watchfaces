@@ -60,7 +60,7 @@ class FriendWalkRecorder {
         mStrength = strength;
         stopGps();
         if (mGpsOn) {
-            fail("GPS STOP ERR", "Could not release positioning for indoor recording");
+            fail("GPS stayed on", "Could not release positioning for indoor recording");
             return false;
         }
         return true;
@@ -69,7 +69,7 @@ class FriendWalkRecorder {
     function prepare() as Lang.Boolean {
         if (mState == STATE_RECORDING || mClosing) { return false; }
         if (mSession != null && !discardSessionAfterFailure()) {
-            fail("CLEANUP ERR", "Previous FIT session is still open");
+            fail("Previous session open", "Previous FIT session is still open");
             return false;
         }
         resetRun();
@@ -87,7 +87,7 @@ class FriendWalkRecorder {
     function start() as Lang.Boolean {
         if (mState != STATE_READY || mClosing) { return false; }
         if (!(Toybox has :ActivityRecording)) {
-            fail("NO REC API", "ActivityRecording unavailable");
+            fail("Recorder unavailable", "ActivityRecording unavailable");
             return false;
         }
         if (!mIndoor && !startGps()) { return false; }
@@ -122,7 +122,7 @@ class FriendWalkRecorder {
             started = session.start();
             if (!started) {
                 discardSessionAfterFailure();
-                fail("START ERR", "Session.start returned false");
+                fail("Couldn't start", "Session.start returned false");
             }
         } catch (e) {
             System.println("FRIEND_WALK_START_ERROR," + e.getErrorMessage());
@@ -130,7 +130,7 @@ class FriendWalkRecorder {
             var detail = e.getErrorMessage();
             // The cast is for the level-2 type checker: every compiled file in
             // this repo casts a nullable out of a ternary the same way.
-            fail("START ERR", (detail == null) ? "" : (detail as Lang.String));
+            fail("Couldn't start", (detail == null) ? "" : (detail as Lang.String));
         }
 
         if (!started) { return false; }
@@ -220,7 +220,7 @@ class FriendWalkRecorder {
         } else {
             mState = STATE_FAILED;
             mResult = "";
-            mError = "SAVE ERR";
+            mError = "Couldn't save";
         }
         if (mIndoor) {
             System.println("FRIEND_WORKOUT_END," + workoutName() + "," + reason + "," +
@@ -252,7 +252,7 @@ class FriendWalkRecorder {
             mState = STATE_RESULT;
         } else {
             mResult = "";
-            mError = "CLEANUP ERR";
+            mError = "Previous session open";
             mState = STATE_FAILED;
         }
         System.println("FRIEND_WALK_END," + END_DISCARD + ",0," + mElapsed + "," +
@@ -267,7 +267,7 @@ class FriendWalkRecorder {
         if (mState == STATE_RECORDING || mClosing) { return false; }
         if (mSession != null && !discardSessionAfterFailure()) {
             mState = STATE_FAILED;
-            mError = "CLEANUP ERR";
+            mError = "Previous session open";
             stopGps();
             stopForcedHeartRate();
             WatchUi.requestUpdate();
@@ -289,7 +289,7 @@ class FriendWalkRecorder {
         } catch (e) {
             System.println("FRIEND_WALK_GPS_ERROR," + e.getErrorMessage());
             var detail = e.getErrorMessage();
-            fail("NO GPS", (detail == null) ? "" : (detail as Lang.String));
+            fail("GPS unavailable", (detail == null) ? "" : (detail as Lang.String));
             return false;
         }
         // A synchronous info read is only a convenience. Location events are
@@ -363,7 +363,7 @@ class FriendWalkRecorder {
         if (mQuality == Position.QUALITY_USABLE) { return "USABLE"; }
         if (mQuality == Position.QUALITY_POOR) { return "POOR"; }
         if (mQuality == Position.QUALITY_LAST_KNOWN) { return "LAST KNOWN"; }
-        return "NONE";
+        return "NO FIX";
     }
 
     function elapsedText() as Lang.String {
