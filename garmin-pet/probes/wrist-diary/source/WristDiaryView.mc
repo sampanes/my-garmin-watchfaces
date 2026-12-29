@@ -14,7 +14,7 @@ using Toybox.WatchUi;
 // The first dogfood build deliberately keeps the old Wrist Diary application UUID.
 // Installing it updates that app slot instead of leaving a third prototype on the watch.
 class WristDiaryView extends WatchUi.View {
-    const APP_VERSION = "0.12.0";
+    const APP_VERSION = "0.13.0";
     const SCHEMA = 3;           // On-watch storage layout.
     const EXPORT_FORMAT = 6;    // Log export layout; friend-export.ps1 holds the columns.
     const LIVE_INTERVAL_SECONDS = 20;
@@ -58,6 +58,7 @@ class WristDiaryView extends WatchUi.View {
     const SCREEN_EVOLVE_CONFIRM = 14;
     const SCREEN_EMBLEM = 15;
     const SCREEN_WALK_OFFER = 16;
+    const SCREEN_WORKOUT_OFFER = 17;
 
     // "Walking?" (0.12.0). Steps are read with every 20-second live record. A
     // bucket with WALK_BUCKET_STEPS or more is walking; a run of them survives
@@ -74,6 +75,7 @@ class WristDiaryView extends WatchUi.View {
     const OFFER_NONE = 0;
     const OFFER_SHOWN = 1;
     const OFFER_DONE = 2;               // Asked, answered or a walk was started: not again.
+    const WORKOUT_OFFER_BUCKETS = 7;     // Give the walking detector first chance.
 
     const ANIM_MS = 200;            // Five frames a second while the screen shows.
     const REWARD_LINGER_MS = 20000; // The exit reward card closes itself after this.
@@ -150,6 +152,9 @@ class WristDiaryView extends WatchUi.View {
     var mWalkBackfill as Lang.Number = 0;       // Meters walked before the yes, for the trail.
     var mWalkBackfillSeconds as Lang.Number = 0;
     var mWalkBackfillShown as Lang.Number = 0;  // The same, kept for the result card.
+    var mWorkoutOffered as Lang.Boolean = false;
+    var mWorkoutStrength as Lang.Boolean = false;
+    var mWorkoutOfferUntil as Lang.Number = 0;
     var mStress as Lang.Number = -1;
     var mBodyBattery as Lang.Number = -1;
     var mStartSteps as Lang.Number = -1;
@@ -284,6 +289,8 @@ class WristDiaryView extends WatchUi.View {
             drawWalkScreen(dc);
         } else if (mScreen == SCREEN_WALK_OFFER) {
             drawWalkOffer(dc);
+        } else if (mScreen == SCREEN_WORKOUT_OFFER) {
+            drawWorkoutOffer(dc);
         } else if (mScreen == SCREEN_END_WALK) {
             drawEndWalkScreen(dc);
         } else if (mScreen == SCREEN_WALK_RESULT) {
@@ -346,18 +353,19 @@ class WristDiaryView extends WatchUi.View {
         var height = dc.getHeight();
         var centerX = dc.getWidth() / 2;
         var recording = mWalk.isRecording();
+        var indoor = mWalk.isIndoor();
 
         drawCenteredLine(dc, centerX, height * 10 / 100, clockText(), Graphics.COLOR_WHITE,
                          [Graphics.FONT_SMALL, Graphics.FONT_TINY]);
         drawPet(dc, centerX, height * 35 / 100, 45,
                 recording ? FriendLook.FACE_EFFORT : FriendLook.FACE_SUNNY,
-                recording ? FriendLook.POSE_RUN : FriendLook.POSE_IDLE);
+                recording ? (indoor ? FriendLook.POSE_FLEX : FriendLook.POSE_RUN) : FriendLook.POSE_IDLE);
         drawCenteredLine(dc, centerX, height * 43 / 100,
-                         recording ? mVoice.walkStart(mPet.persona(), mSalt) : "READY TO WALK",
+                         indoor ? "WITH YOU" : (recording ? mVoice.walkStart(mPet.persona(), mSalt) : "READY TO WALK"),
                          recording ? 0xFFB15C : 0x6ED6A8,
                          [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY]);
         drawCenteredLine(dc, centerX, height * 55 / 100,
-                         "GPS " + mWalk.qualityText(), Graphics.COLOR_LT_GRAY,
+                         indoor ? mWalk.workoutName() : "GPS " + mWalk.qualityText(), Graphics.COLOR_LT_GRAY,
                          [Graphics.FONT_SMALL, Graphics.FONT_TINY]);
         drawCenteredLine(dc, centerX, height * 67 / 100,
                          walkElapsedText(), Graphics.COLOR_WHITE,
@@ -365,11 +373,31 @@ class WristDiaryView extends WatchUi.View {
 
         var hr = (mHeartRate > 0) ? mHeartRate.toString() : "--";
         drawCenteredLine(dc, centerX, height * 79 / 100,
-                         walkDistanceText() + "   HR " + hr, Graphics.COLOR_LT_GRAY,
+                         indoor ? "HR " + hr : walkDistanceText() + "   HR " + hr, Graphics.COLOR_LT_GRAY,
                          [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY]);
         drawCenteredLine(dc, centerX, height * 89 / 100,
-                         recording ? "START finish" : "START go",
+                         recording ? "START finish" : "START go   UP gym",
                          Graphics.COLOR_LT_GRAY, [Graphics.FONT_XTINY]);
+        drawStartHint(dc);
+    }
+
+    function drawWorkoutOffer(dc as Graphics.Dc) as Void {
+        var height = dc.getHeight();
+        var centerX = dc.getWidth() / 2;
+        drawCenteredLine(dc, centerX, height * 10 / 100, clockText(), Graphics.COLOR_WHITE,
+                         [Graphics.FONT_SMALL, Graphics.FONT_TINY]);
+        drawPet(dc, centerX, height * 36 / 100, 50, FriendLook.FACE_EFFORT, FriendLook.POSE_FLEX);
+        drawCenteredLine(dc, centerX, height * 46 / 100, "WORKING OUT?", C_GOLD,
+                         [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY]);
+        drawCenteredLine(dc, centerX, height * 60 / 100,
+                         mWorkoutStrength ? "< STRENGTH >" : "< CARDIO >", C_MINT,
+                         [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL]);
+        drawCenteredLine(dc, centerX, height * 70 / 100, "UP/DOWN change", Graphics.COLOR_LT_GRAY,
+                         [Graphics.FONT_TINY, Graphics.FONT_XTINY]);
+        drawCenteredLine(dc, centerX, height * 80 / 100, "START record", C_MINT,
+                         [Graphics.FONT_SMALL, Graphics.FONT_TINY]);
+        drawCenteredLine(dc, centerX, height * 90 / 100, "BACK not now", Graphics.COLOR_LT_GRAY,
+                         [Graphics.FONT_XTINY]);
         drawStartHint(dc);
     }
 
@@ -396,11 +424,12 @@ class WristDiaryView extends WatchUi.View {
     function drawEndWalkScreen(dc as Graphics.Dc) as Void {
         var height = dc.getHeight();
         var centerX = dc.getWidth() / 2;
-        var tooShort = walkTooShort();
-        drawCenteredLine(dc, centerX, height * 12 / 100, "FRIEND WALK", C_ACCENT,
+        var indoor = mWalk.isIndoor();
+        var tooShort = !indoor && walkTooShort();
+        drawCenteredLine(dc, centerX, height * 12 / 100, indoor ? mWalk.workoutName() : "FRIEND WALK", C_ACCENT,
                          [Graphics.FONT_XTINY]);
         drawPet(dc, centerX, height * 43 / 100, 62, FriendLook.FACE_EFFORT, FriendLook.POSE_IDLE);
-        drawCenteredLine(dc, centerX, height * 53 / 100, "END WALK?", Graphics.COLOR_WHITE,
+        drawCenteredLine(dc, centerX, height * 53 / 100, indoor ? "DONE?" : "END WALK?", Graphics.COLOR_WHITE,
                          [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL]);
         // A walk this short is a stray press, not an activity worth a FIT file.
         drawCenteredLine(dc, centerX, height * 66 / 100,
@@ -420,15 +449,16 @@ class WristDiaryView extends WatchUi.View {
         var centerX = dc.getWidth() / 2;
         var failed = mWalk.isFailed();
         var kept = mWalk.wasSaved();
-        var headline = "WE WALKED";
+        var indoor = mWalk.isIndoor();
+        var headline = indoor ? "GOOD JOB!" : "WE WALKED";
         var detail = "ACTIVITY SAVED";
         if (failed) {
-            headline = "WALK FAILED";
+            headline = indoor ? "SAVE FAILED" : "WALK FAILED";
             detail = mWalk.errorText();
         } else if (!kept) {
             headline = "NO WALK KEPT";
             detail = "too short";
-        } else if (mPet.exists()) {
+        } else if (!indoor && mPet.exists()) {
             detail = "SAVED   TRAIL " + kmText(mPet.trailMeters());
             // A walk that was noticed late: what the trail gained, the part
             // before the yes included (the line above is the recording's own).
@@ -436,7 +466,7 @@ class WristDiaryView extends WatchUi.View {
                 detail = "TRAIL +" + kmText(mWalk.distanceMeters() + mWalkBackfillShown);
             }
         }
-        drawCenteredLine(dc, centerX, height * 12 / 100, "FRIEND WALK", C_ACCENT,
+        drawCenteredLine(dc, centerX, height * 12 / 100, indoor ? mWalk.workoutName() : "FRIEND WALK", C_ACCENT,
                          [Graphics.FONT_XTINY]);
         drawPet(dc, centerX, height * 43 / 100, 62,
                 (failed || !kept) ? FriendLook.FACE_FAIR : FriendLook.FACE_JOY,
@@ -445,7 +475,7 @@ class WristDiaryView extends WatchUi.View {
                          failed ? 0xFF6060 : C_GOLD,
                          [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY]);
         drawCenteredLine(dc, centerX, height * 66 / 100,
-                         walkElapsedText() + "   " + walkDistanceText(), Graphics.COLOR_WHITE,
+                         indoor ? walkElapsedText() : walkElapsedText() + "   " + walkDistanceText(), Graphics.COLOR_WHITE,
                          [Graphics.FONT_SMALL, Graphics.FONT_TINY]);
         drawCenteredLine(dc, centerX, height * 78 / 100, detail, Graphics.COLOR_LT_GRAY,
                          [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY]);
@@ -622,10 +652,12 @@ class WristDiaryView extends WatchUi.View {
             mScreen = mWalk.isFailed() ? SCREEN_WALK_RESULT : SCREEN_WALK;
         } else if (mScreen == SCREEN_WALK_OFFER) {
             acceptWalkOffer();
+        } else if (mScreen == SCREEN_WORKOUT_OFFER) {
+            acceptWorkoutOffer();
         } else if (mScreen == SCREEN_WALK) {
             if (mWalk.isReady()) {
                 mWalkOffer = OFFER_DONE;
-                mWalk.start();
+                if (mWalk.start()) { mWorkoutOffered = true; }
                 if (mWalk.isFailed()) { mScreen = SCREEN_WALK_RESULT; }
             } else if (mWalk.isRecording()) {
                 mScreen = SCREEN_END_WALK;
@@ -633,10 +665,10 @@ class WristDiaryView extends WatchUi.View {
                 mScreen = SCREEN_WALK_RESULT;
             }
         } else if (mScreen == SCREEN_END_WALK) {
-            if (walkTooShort()) {
+            if (!mWalk.isIndoor() && walkTooShort()) {
                 mWalk.discard();
             } else if (mWalk.saveFromSelect()) {
-                walkKept();
+                if (!mWalk.isIndoor()) { walkKept(); }
             }
             mScreen = SCREEN_WALK_RESULT;
         } else if (mScreen == SCREEN_WALK_RESULT) {
@@ -697,6 +729,8 @@ class WristDiaryView extends WatchUi.View {
         }
         if (mScreen == SCREEN_WALK_OFFER) {
             endWalkOffer(2);
+        } else if (mScreen == SCREEN_WORKOUT_OFFER) {
+            mScreen = homeScreen();
         } else if (mScreen == SCREEN_EXPORT || mScreen == SCREEN_TODAY ||
             mScreen == SCREEN_GROWTH || mScreen == SCREEN_TRAIL) {
             mScreen = homeScreen();
@@ -731,7 +765,12 @@ class WristDiaryView extends WatchUi.View {
 
     // Up and Down browse the card stack, or the choices on a choosing screen.
     function pageAction(step as Lang.Number) as Void {
-        if (mScreen == SCREEN_EGG) {
+        if (mScreen == SCREEN_WORKOUT_OFFER) {
+            mWorkoutStrength = !mWorkoutStrength;
+        } else if (mScreen == SCREEN_WALK && mWalk.isReady()) {
+            mWalk.close();
+            beginWorkoutOffer(false);
+        } else if (mScreen == SCREEN_EGG) {
             mPickPal = (mPickPal + step + FriendLook.PALETTE_COUNT) % FriendLook.PALETTE_COUNT;
         } else if (mScreen == SCREEN_VOICE) {
             mPickVoice = (mPickVoice + step + mVoice.voiceCount()) % mVoice.voiceCount();
@@ -788,7 +827,7 @@ class WristDiaryView extends WatchUi.View {
     // not static members, so callers use these named actions instead.
     function stopFromBack() as Void {
         try {
-            if (mWalk.isRecording() && mWalk.saveFromBack()) { walkKept(); }
+            if (mWalk.isRecording() && mWalk.saveFromBack() && !mWalk.isIndoor()) { walkKept(); }
         } catch (e) {
             System.println("FRIEND_WALK_EXIT_ERROR," + e.getErrorMessage());
         }
@@ -798,7 +837,7 @@ class WristDiaryView extends WatchUi.View {
 
     function stopFromSystemClose() as Void {
         try {
-            if (mWalk.isRecording() && mWalk.saveFromSystemClose()) { walkKept(); }
+            if (mWalk.isRecording() && mWalk.saveFromSystemClose() && !mWalk.isIndoor()) { walkKept(); }
         } catch (e) {
             System.println("FRIEND_WALK_CLOSE_ERROR," + e.getErrorMessage());
         }
@@ -840,6 +879,10 @@ class WristDiaryView extends WatchUi.View {
         }
         if ((mElapsed % LIVE_INTERVAL_SECONDS) == 0) { captureLive(); }
         if (mScreen == SCREEN_WALK_OFFER && mElapsed >= mOfferUntil) { endWalkOffer(0); }
+        if (mScreen == SCREEN_WORKOUT_OFFER && mWorkoutOfferUntil > 0 &&
+            (mElapsed >= mWorkoutOfferUntil || mChapterState != CHAPTER_ACTIVE)) {
+            mScreen = homeScreen();
+        }
         // Last session's reward, shown at open, steps aside by itself.
         if (mRecap && mElapsed >= mRecapUntil &&
             (mScreen == SCREEN_REWARD || mScreen == SCREEN_GREW)) {
@@ -892,7 +935,7 @@ class WristDiaryView extends WatchUi.View {
 
     // Every positive interval counts; a change is one unlike the previous one.
     function noteBeatIntervals(intervals as Lang.Array<Lang.Number>) as Void {
-        var walking = mWalk.isRecording();
+        var walking = mWalk.isRecording() && !mWalk.isIndoor();
         var size = intervals.size();
         for (var i = 0; i < size; i += 1) {
             var ms = intervals[i];
@@ -2255,6 +2298,35 @@ class WristDiaryView extends WatchUi.View {
         mStepsLast = steps;
         mDistanceLast = mDayDistance;
         if (walkOfferDue()) { beginWalkOffer(); }
+        if (workoutOfferDue()) { beginWorkoutOffer(true); }
+    }
+
+    // A sustained effort without a walking cadence could be a gym session.
+    // Ask once and let the wearer identify the sport. A confirmed workout stays
+    // recording through quiet periods between sets until START/Back and save.
+    function workoutOfferDue() as Lang.Boolean {
+        return !mWorkoutOffered && !mStopped && mScreen == SCREEN_HOME &&
+               mWalk.isIdle() && mChapterState == CHAPTER_ACTIVE &&
+               mChapterAgeBuckets >= WORKOUT_OFFER_BUCKETS && mRunBuckets == 0 &&
+               countRecentEvidence(3) > 0;
+    }
+
+    function beginWorkoutOffer(detected as Lang.Boolean) as Void {
+        mWorkoutOffered = true;
+        mWorkoutStrength = false;
+        mWorkoutOfferUntil = detected ? mElapsed + WALK_OFFER_SECONDS : 0;
+        mScreen = SCREEN_WORKOUT_OFFER;
+        if (detected) {
+            System.println("FRIEND_WORKOUT_OFFER," + mElapsed);
+            buzz();
+        }
+    }
+
+    function acceptWorkoutOffer() as Void {
+        mWalkBackfill = 0;
+        mWalkBackfillShown = 0;
+        if (mWalk.enterWorkoutReady(mWorkoutStrength)) { mWalk.start(); }
+        mScreen = mWalk.isRecording() ? SCREEN_WALK : SCREEN_WALK_RESULT;
     }
 
     // Movement and heart rate both: a chapter is open, the heart is being
@@ -2303,7 +2375,7 @@ class WristDiaryView extends WatchUi.View {
         mWalkBackfillShown = 0;
         mWalkBackfillSeconds = mElapsed - mOfferStart;
         System.println("FRIEND_WALK_OFFER_END,1," + mElapsed);
-        mWalk.start();
+        if (mWalk.start()) { mWorkoutOffered = true; }
         if (mWalk.isFailed()) {
             mWalkBackfill = 0;
             mScreen = SCREEN_WALK_RESULT;

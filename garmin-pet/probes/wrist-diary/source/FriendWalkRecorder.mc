@@ -38,6 +38,8 @@ class FriendWalkRecorder {
     var mResult as Lang.String = "";
     var mError as Lang.String = "";
     var mEndReason as Lang.Number = 0;
+    var mIndoor as Lang.Boolean = false;
+    var mStrength as Lang.Boolean = false;
 
     function initialize() {
     }
@@ -45,6 +47,26 @@ class FriendWalkRecorder {
     // Entering ready mode starts GPS acquisition, but a usable fix is not a
     // prerequisite for START. The FIT route begins with the first usable fix.
     function enterReady() as Lang.Boolean {
+        if (!prepare()) { return false; }
+        mIndoor = false;
+        if (!startGps()) { return false; }
+        WatchUi.requestUpdate();
+        return true;
+    }
+
+    function enterWorkoutReady(strength as Lang.Boolean) as Lang.Boolean {
+        if (!prepare()) { return false; }
+        mIndoor = true;
+        mStrength = strength;
+        stopGps();
+        if (mGpsOn) {
+            fail("GPS STOP ERR", "Could not release positioning for indoor recording");
+            return false;
+        }
+        return true;
+    }
+
+    function prepare() as Lang.Boolean {
         if (mState == STATE_RECORDING || mClosing) { return false; }
         if (mSession != null && !discardSessionAfterFailure()) {
             fail("CLEANUP ERR", "Previous FIT session is still open");
@@ -52,14 +74,12 @@ class FriendWalkRecorder {
         }
         resetRun();
         mState = STATE_READY;
-        if (!startGps()) { return false; }
-        WatchUi.requestUpdate();
         return true;
     }
 
     // Re-acquire location events after the owning view becomes visible again.
     function onShow() as Void {
-        if (mState == STATE_READY || mState == STATE_RECORDING) {
+        if (!mIndoor && (mState == STATE_READY || mState == STATE_RECORDING)) {
             startGps();
         }
     }
@@ -70,7 +90,7 @@ class FriendWalkRecorder {
             fail("NO REC API", "ActivityRecording unavailable");
             return false;
         }
-        if (!startGps()) { return false; }
+        if (!mIndoor && !startGps()) { return false; }
 
         // ActivityRecording only puts HR in the FIT when the app explicitly
         // enables it. Friend's high-frequency accelerometer listener is managed
@@ -85,10 +105,19 @@ class FriendWalkRecorder {
 
         var started = false;
         try {
-            var session = ActivityRecording.createSession({
-                :name => SESSION_NAME,
-                :sport => Activity.SPORT_WALKING
-            });
+            var session;
+            if (mIndoor) {
+                session = ActivityRecording.createSession({
+                    :name => mStrength ? "Friend Strength" : "Friend Cardio",
+                    :sport => Activity.SPORT_TRAINING,
+                    :subSport => mStrength ? Activity.SUB_SPORT_STRENGTH_TRAINING : Activity.SUB_SPORT_CARDIO_TRAINING
+                });
+            } else {
+                session = ActivityRecording.createSession({
+                    :name => SESSION_NAME,
+                    :sport => Activity.SPORT_WALKING
+                });
+            }
             mSession = session;
             started = session.start();
             if (!started) {
@@ -115,7 +144,11 @@ class FriendWalkRecorder {
         mError = "";
         mEndReason = 0;
         tick();
-        System.println("FRIEND_WALK_START," + mStartedAt + "," + mQuality);
+        if (mIndoor) {
+            System.println("FRIEND_WORKOUT_START," + workoutName() + "," + mStartedAt);
+        } else {
+            System.println("FRIEND_WALK_START," + mStartedAt + "," + mQuality);
+        }
         WatchUi.requestUpdate();
         return true;
     }
@@ -125,6 +158,7 @@ class FriendWalkRecorder {
     function tick() as Void {
         if (mState != STATE_RECORDING) { return; }
         mElapsed = elapsedNow();
+        if (mIndoor) { return; }
         try {
             var info = Activity.getActivityInfo();
             if (info != null) {
@@ -188,8 +222,13 @@ class FriendWalkRecorder {
             mResult = "";
             mError = "SAVE ERR";
         }
-        System.println("FRIEND_WALK_END," + reason + "," + (saved ? 1 : 0) + "," +
-                       mElapsed + "," + mDistanceMeters + "," + mFixes);
+        if (mIndoor) {
+            System.println("FRIEND_WORKOUT_END," + workoutName() + "," + reason + "," +
+                           (saved ? 1 : 0) + "," + mElapsed);
+        } else {
+            System.println("FRIEND_WALK_END," + reason + "," + (saved ? 1 : 0) + "," +
+                           mElapsed + "," + mDistanceMeters + "," + mFixes);
+        }
         WatchUi.requestUpdate();
         return saved;
     }
@@ -289,6 +328,8 @@ class FriendWalkRecorder {
     }
 
     function isIdle() as Lang.Boolean { return mState == STATE_IDLE; }
+    function isIndoor() as Lang.Boolean { return mIndoor; }
+    function workoutName() as Lang.String { return mStrength ? "STRENGTH" : "CARDIO"; }
     function isReady() as Lang.Boolean { return mState == STATE_READY; }
     function isRecording() as Lang.Boolean { return mState == STATE_RECORDING; }
     function isResult() as Lang.Boolean { return mState == STATE_RESULT; }

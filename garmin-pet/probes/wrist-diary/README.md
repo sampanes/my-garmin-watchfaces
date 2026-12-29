@@ -1,5 +1,8 @@
 # Friend (formerly Wrist Diary)
 
+> **0.13.0 builds for the FR265** with indoor Cardio and Strength recording. It still needs
+> a physical workout and Garmin Connect sync to confirm both activity labels.
+>
 > **0.12.0 runs on the watch** (its 2026-12-17 export says so, and the pet evolved on
 > 2026-12-16), with 0.11.1, 0.11.0 and 0.10.1 under it. What the compiler and the first look
 > said never came back to this repo: if the build needed edits, they are not here, and the
@@ -57,7 +60,7 @@ installing it replaces that prototype instead of adding another app slot.
 
 ## Versions
 
-Friend uses `major.minor.patch` versions. The current version is `0.12.0`, shown beside `FRIEND`
+Friend uses `major.minor.patch` versions. The current version is `0.13.0`, shown beside `FRIEND`
 at the top of the DEBUG DATA card (Up once from home) and included in every export marker. The earlier unlabelled first
 dogfood build is treated as `0.1.0`. A `0.3.1` export may appear in old logs: it was a local
 build that never reached git, and `0.4.0` was built on `0.3.0` instead. Increase the patch number for fixes, minor for compatible
@@ -90,6 +93,18 @@ and changes nothing stored. The DEBUG DATA card still works for an export mid-se
 closed can show whether the close followed a hide that never got its show back. The 2026-10-31
 [field log](../../field-logs/2026-10-31_friend-export.md) counted 3 hides in each such session and
 could say no more. No stored data or export format change.
+
+**0.13.0 -- Gym workouts:** while Friend is observing, a sustained effort chapter of about
+three minutes without a current walking run offers `WORKING OUT?`. UP/DOWN selects Cardio or
+Strength, START starts recording and Back declines. The manual route is START from home,
+then UP on the ready-to-walk card. The recorder creates a Garmin FIT with `SPORT_TRAINING`
+and the corresponding `SUB_SPORT_CARDIO_TRAINING` or `SUB_SPORT_STRENGTH_TRAINING`, enabling
+heart rate and leaving GPS off. Recording continues through rests until START or Back opens
+`DONE?`, then START saves and shows `GOOD JOB!`. Friend's effort chapters still earn XP,
+including the time before accepting the offer. The FIT starts when recording is accepted;
+start manually before a class to capture its full duration. Walking retains its existing
+GPS, Walking FIT type, and trail credit. There is no change to stored data or export format.
+The [workout preview](preview/11-workout.png) shows the new cards.
 
 **0.12.0 -- "Walking?" (unbuilt):** open Friend, start walking without pressing anything, and
 after about two minutes it buzzes once and asks `WALKING?`. START records it as a Friend Walk
@@ -262,7 +277,8 @@ under its own Storage key, `emblem`, because the 32-number save is full.
 - During a chapter the friend speaks in its voice (`With you.` is one of the lines). Afterward it
   says `I saw N min.` and remembers the chapter at the next check-in. Memories never decay and
   skipped days carry no penalty.
-- Since 0.12.0 Friend asks `WALKING?` once when the steps say so (see Versions).
+- Since 0.12.0 Friend asks `WALKING?` once when the steps say so (see Versions). Since
+  0.13.0 it can also offer Cardio or Strength for a sustained effort without a walking run.
 - From the companion screen, START enters `FRIEND WALK` and begins warming GPS; START again begins
   the activity even if a fix is still settling. While walking, START or Back opens `END WALK?`;
   START explicitly stops and saves, while Back resumes without a route gap. A successful result

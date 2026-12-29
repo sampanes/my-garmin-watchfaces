@@ -1065,7 +1065,7 @@ C_ORANGE = 0xFFB15C
 (SCREEN_HOME, SCREEN_WALK, SCREEN_END_WALK, SCREEN_WALK_RESULT, SCREEN_EXPORT,
  SCREEN_TODAY, SCREEN_GROWTH, SCREEN_TRAIL, SCREEN_EGG, SCREEN_HATCHING, SCREEN_VOICE,
  SCREEN_REWARD, SCREEN_GREW, SCREEN_EVOLVE, SCREEN_EVOLVE_CONFIRM,
- SCREEN_EMBLEM, SCREEN_WALK_OFFER) = range(17)
+ SCREEN_EMBLEM, SCREEN_WALK_OFFER, SCREEN_WORKOUT_OFFER) = range(18)
 
 VOICE_NAMES = ["DRILL SGT", "CHEERLEADER", "DEADPAN", "ZEN"]
 VOICE_SAMPLES = ["Sup. Let's go.", "You've got this!!", "Oh. We're doing this.",
@@ -1189,10 +1189,18 @@ class WalkStub:
         self.seconds = 1285
         self.meters = 1102
         self.quality = "GOOD"
+        self.indoor = False
+        self.strength = False
         self.__dict__.update(kw)
 
     def isRecording(self):
         return self.recording
+
+    def isIndoor(self):
+        return self.indoor
+
+    def workoutName(self):
+        return "STRENGTH" if self.strength else "CARDIO"
 
     def isFailed(self):
         return self.failed
@@ -1214,7 +1222,7 @@ class WalkStub:
 
 
 class FriendView:
-    APP_VERSION = "0.12.0"
+    APP_VERSION = "0.13.0"
 
     def __init__(self, **kw):
         self.mArt = FriendArt()
@@ -1230,6 +1238,7 @@ class FriendView:
         self.mOfferStart = 140
         self.mWalkBackfill = 0
         self.mWalkBackfillShown = 0
+        self.mWorkoutStrength = False
         self.mPendingFlames = 0
         self.mHeartRate = 72
         self.mBaselineAvg = 67
@@ -1479,6 +1488,8 @@ class FriendView:
             self.drawWalkScreen(dc)
         elif screen == SCREEN_WALK_OFFER:
             self.drawWalkOffer(dc)
+        elif screen == SCREEN_WORKOUT_OFFER:
+            self.drawWorkoutOffer(dc)
         elif screen == SCREEN_END_WALK:
             self.drawEndWalkScreen(dc)
         elif screen == SCREEN_WALK_RESULT:
@@ -1885,29 +1896,49 @@ class FriendView:
         height = dc.getHeight()
         centerX = div(dc.getWidth(), 2)
         recording = self.mWalk.isRecording()
+        indoor = self.mWalk.isIndoor()
 
         self.drawCenteredLine(dc, centerX, div(height * 10, 100), self.clockText(), WHITE,
                               [FONT_SMALL, FONT_TINY])
         self.drawPet(dc, centerX, div(height * 35, 100), 45,
                      FACE_EFFORT if recording else FACE_SUNNY,
-                     POSE_RUN if recording else POSE_IDLE)
+                     (POSE_FLEX if indoor else POSE_RUN) if recording else POSE_IDLE)
         self.drawCenteredLine(dc, centerX, div(height * 43, 100),
-                              self.line if recording else "READY TO WALK",
+                              "WITH YOU" if indoor else (self.line if recording else "READY TO WALK"),
                               0xFFB15C if recording else 0x6ED6A8,
                               [FONT_MEDIUM, FONT_SMALL, FONT_TINY])
         self.drawCenteredLine(dc, centerX, div(height * 55, 100),
-                              "GPS " + self.mWalk.qualityText(), LT_GRAY,
+                              self.mWalk.workoutName() if indoor else "GPS " + self.mWalk.qualityText(), LT_GRAY,
                               [FONT_SMALL, FONT_TINY])
         self.drawCenteredLine(dc, centerX, div(height * 67, 100), self.walkElapsedText(), WHITE,
                               [FONT_NUMBER_MILD, FONT_MEDIUM])
 
         hr = str(self.mHeartRate) if self.mHeartRate > 0 else "--"
         self.drawCenteredLine(dc, centerX, div(height * 79, 100),
-                              self.walkDistanceText() + "   HR " + hr, LT_GRAY,
+                              "HR " + hr if indoor else self.walkDistanceText() + "   HR " + hr, LT_GRAY,
                               [FONT_SMALL, FONT_TINY, FONT_XTINY])
         self.drawCenteredLine(dc, centerX, div(height * 89, 100),
-                              "START finish" if recording else "START go",
+                              "START finish" if recording else "START go   UP gym",
                               LT_GRAY, [FONT_XTINY])
+        self.drawStartHint(dc)
+
+    def drawWorkoutOffer(self, dc):
+        height = dc.getHeight()
+        centerX = div(dc.getWidth(), 2)
+        self.drawCenteredLine(dc, centerX, div(height * 10, 100), self.clockText(), WHITE,
+                              [FONT_SMALL, FONT_TINY])
+        self.drawPet(dc, centerX, div(height * 36, 100), 50, FACE_EFFORT, POSE_FLEX)
+        self.drawCenteredLine(dc, centerX, div(height * 46, 100), "WORKING OUT?", C_GOLD,
+                              [FONT_MEDIUM, FONT_SMALL, FONT_TINY])
+        self.drawCenteredLine(dc, centerX, div(height * 60, 100),
+                              "< STRENGTH >" if self.mWorkoutStrength else "< CARDIO >", C_MINT,
+                              [FONT_MEDIUM, FONT_SMALL])
+        self.drawCenteredLine(dc, centerX, div(height * 70, 100), "UP/DOWN change", LT_GRAY,
+                              [FONT_TINY, FONT_XTINY])
+        self.drawCenteredLine(dc, centerX, div(height * 80, 100), "START record", C_MINT,
+                              [FONT_SMALL, FONT_TINY])
+        self.drawCenteredLine(dc, centerX, div(height * 90, 100), "BACK not now", LT_GRAY,
+                              [FONT_XTINY])
         self.drawStartHint(dc)
 
     def drawWalkOffer(self, dc):
@@ -1933,11 +1964,12 @@ class FriendView:
     def drawEndWalkScreen(self, dc):
         height = dc.getHeight()
         centerX = div(dc.getWidth(), 2)
-        tooShort = self.walkTooShort()
-        self.drawCenteredLine(dc, centerX, div(height * 12, 100), "FRIEND WALK", C_ACCENT,
+        indoor = self.mWalk.isIndoor()
+        tooShort = not indoor and self.walkTooShort()
+        self.drawCenteredLine(dc, centerX, div(height * 12, 100), self.mWalk.workoutName() if indoor else "FRIEND WALK", C_ACCENT,
                               [FONT_XTINY])
         self.drawPet(dc, centerX, div(height * 43, 100), 62, FACE_EFFORT, POSE_IDLE)
-        self.drawCenteredLine(dc, centerX, div(height * 53, 100), "END WALK?", WHITE,
+        self.drawCenteredLine(dc, centerX, div(height * 53, 100), "DONE?" if indoor else "END WALK?", WHITE,
                               [FONT_MEDIUM, FONT_SMALL])
         self.drawCenteredLine(dc, centerX, div(height * 66, 100),
                               "too short to keep" if tooShort else "recording continues",
@@ -1955,20 +1987,21 @@ class FriendView:
         centerX = div(dc.getWidth(), 2)
         failed = self.mWalk.isFailed()
         kept = self.mWalk.wasSaved()
-        headline = "WE WALKED"
+        indoor = self.mWalk.isIndoor()
+        headline = "GOOD JOB!" if indoor else "WE WALKED"
         detail = "ACTIVITY SAVED"
         if failed:
-            headline = "WALK FAILED"
+            headline = "SAVE FAILED" if indoor else "WALK FAILED"
             detail = self.mWalk.errorText()
         elif not kept:
             headline = "NO WALK KEPT"
             detail = "too short"
-        elif self.mPet.exists():
+        elif not indoor and self.mPet.exists():
             detail = "SAVED   TRAIL " + self.kmText(self.mPet.trailMeters())
             if self.mWalkBackfillShown > 0:
                 detail = "TRAIL +" + self.kmText(self.mWalk.distanceMeters() +
                                                  self.mWalkBackfillShown)
-        self.drawCenteredLine(dc, centerX, div(height * 12, 100), "FRIEND WALK", C_ACCENT,
+        self.drawCenteredLine(dc, centerX, div(height * 12, 100), self.mWalk.workoutName() if indoor else "FRIEND WALK", C_ACCENT,
                               [FONT_XTINY])
         self.drawPet(dc, centerX, div(height * 43, 100), 62,
                      FACE_FAIR if (failed or not kept) else FACE_JOY,
@@ -1977,7 +2010,7 @@ class FriendView:
                               0xFF6060 if failed else C_GOLD,
                               [FONT_MEDIUM, FONT_SMALL, FONT_TINY])
         self.drawCenteredLine(dc, centerX, div(height * 66, 100),
-                              self.walkElapsedText() + "   " + self.walkDistanceText(), WHITE,
+                              self.walkElapsedText() if indoor else self.walkElapsedText() + "   " + self.walkDistanceText(), WHITE,
                               [FONT_SMALL, FONT_TINY])
         self.drawCenteredLine(dc, centerX, div(height * 78, 100), detail, LT_GRAY,
                               [FONT_SMALL, FONT_TINY, FONT_XTINY])
@@ -2178,6 +2211,20 @@ def write_sheets(out):
                                                        meters=4))),
     ]
     sheet(cells, 6, os.path.join(out, "8-walk.png"))
+
+    cells = [
+        ("cardio offer", render(mScreen=SCREEN_WORKOUT_OFFER)),
+        ("strength offer", render(mScreen=SCREEN_WORKOUT_OFFER, mWorkoutStrength=True)),
+        ("cardio recording", render(mScreen=SCREEN_WALK, mHeartRate=135,
+                                    mWalk=WalkStub(indoor=True))),
+        ("strength recording", render(mScreen=SCREEN_WALK, mHeartRate=120,
+                                      mWalk=WalkStub(indoor=True, strength=True))),
+        ("finish workout", render(mScreen=SCREEN_END_WALK,
+                                  mWalk=WalkStub(indoor=True, strength=True))),
+        ("workout saved", render(mScreen=SCREEN_WALK_RESULT,
+                                 mWalk=WalkStub(indoor=True, strength=True), mFrame=3)),
+    ]
+    sheet(cells, 3, os.path.join(out, "11-workout.png"))
 
     # 9. The belly emblem: how bright it is follows warmth, and the pick screen.
     grown = dict(mBand=3, line="Hi!")
