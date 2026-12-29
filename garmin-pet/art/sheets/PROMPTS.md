@@ -1,12 +1,38 @@
 # Friend art: the cast and the sheet prompts
 
-Status 2026-11-11: the lineup, the first five body sheets, the belly emblems and the faces are
-back, filed beside this file, and baked into Friend 0.10.0 (unbuilt); see "Round 1" to
+Status 2026-12-28: the lineup, the first five body sheets, the belly emblems and the faces are
+back, filed beside this file, and on the watch since Friend 0.10.0; see "Round 1" to
 "Round 4" at the end. Still to paint: Gale to Wildwood (2.6 to 2.11), the egg (4), the gear
-(5). This is the cast that replaces the creature drawn from shapes in
+(5 and 7) and the wild lane's teeth (8); the next section puts them in order. This is the cast that replaces the creature drawn from shapes in
 `probes/wrist-diary/source/FriendArt.mc`, and the prompts for an image generator to paint it,
 the way the ink face got its art (`watch-faces/japanese-ink-heartrate/art/sheets/PROMPTS.md`).
 The names are working names.
+
+## What is left, in the order it will be seen (2026-12-28)
+
+Nothing has been painted since Round 4. Every sheet below already has its prompt in this
+file; this is only the order, worked out from what a wearer meets and when
+(`../../12-pet-state-and-economy.md` §7: a daily wearer and a twice-a-week walker).
+
+| # | Sheet | Prompt | Who sees the stand-in today, and when |
+|---|---|---|---|
+| 1 | The egg | 4 | Every new wearer, on the first screen of the first open. It is the only art a second watch meets before anything else, and it is drawn from shapes. |
+| 2 | The gear | 5, then 7 | The headband is promised at band 2 (day 9 daily, day 20 at two walks a week) and the cape at band 5 (day 42, day 93), and neither is drawn at all: the unlock line names something that never appears. The flames and the aura on the same sheet replace shapes. |
+| 3 | The second grown form of the lane a watch is in | 2.6, 2.7 or 2.8 | Evolution 2 at band 6 (day 59 daily, day 132 at two walks a week, and never sooner than 30 days after evolution 1). Until then nobody can see these. Only the lane picked is needed: the FR265's friend is in the wild lane, so **Bramble (2.8)** is the one with a date on it. |
+| 4 | The wild lane's teeth | 8 | Anyone in the wild lane, now: Scamp lost its snaggle tooth when the faces became a shared layer (Round 4). |
+| 5 | The other two second forms | the rest of 2.6 to 2.8 | Whoever picks that lane at evolution 2. |
+| 6 | The three third forms | 2.9 to 2.11 | Evolution 3 at band 9: day 127 for a daily wearer, past half a year for anyone else. |
+
+The body sheets (2.6 to 2.11) go in the chat that drew the lineup, or a new chat with
+`2026-11-10_lineup-b.png` attached; the faces follow-up (8) goes in the chat that drew the
+faces, or a new one with `2026-11-11_faces-b.png` attached. The egg and both gear sheets
+stand alone. ChatGPT for all of them (Round 2).
+
+Each sheet that comes back needs a bake and a watch build before it shows: the cut for the
+egg and the later forms is the one that exists (`scripts/bake_friend_sprites.py`); the gear
+needs a new step, because it is laid over a pose like the face is (the headband from the
+face anchor, the cape behind the body from the same point), and how well that sits is only
+known with the sheet in hand.
 
 ## The growth tree
 
@@ -422,6 +448,55 @@ Row 1: (1) HEART: a plump heart. (2) STAR: a fat five-pointed star with rounded 
 Row 2: (5) PAW: a paw print: one large pad with three round toes above it. (6) APPLE: an apple with a short stem and one small leaf. (7) MOUNTAIN: two overlapping peaks, the taller one with a zigzag gap for its snow line. (8) WING: one feathered wing spread to the right, three or four thick feathers.
 Row 3: (9) CROWN: a simple crown with three rounded points. (10) BOLT: a thick lightning bolt. (11) FLAME: a single plump flame with one gap for its inner flame. (12) DUMBBELL: a dumbbell lying flat, seen from the side: a short thick bar with one big rounded weight at each end.
 Row 4: (13) SUN: a round disc with eight short thick rays around it, the rays separate from the disc. (14) MOON: a fat crescent moon. (15) FLOWER: five round petals around a round gap in the middle. (16) GEM: a cut gemstone seen from the front, with three or four wide gaps for its facets.
+```
+
+## 7. Gear from behind (2x1; goes with sheet 5)
+
+Sheet 5 draws the headband and the cape from the front only. The spin emote turns the pet's
+back to the viewer (cell 4 of every body sheet), and from behind a headband is a band with
+its knot in the middle and a cape is the whole picture. Two cells, so the back view has
+something to wear.
+
+```
+I'm making art for a virtual pet that lives on a Garmin Forerunner 265 watch: a round 416x416 pixel AMOLED screen with a pure black background. The pet grows up as its owner exercises. On the watch each character is only about 120 pixels tall.
+
+Style: a cute original mascot creature for a cozy virtual-pet game, drawn like a clean vector sticker or a soft vinyl toy: big simple rounded shapes, flat color with one soft shadow tone and one small highlight, smooth edges, no texture, no fur detail, no realism. Friendly and a little goofy. It is an original design: it must not look like any existing game, cartoon or toy character.
+
+I need a sprite sheet that I will cut apart by machine. The rules matter more than the art:
+- Output a PNG. Background pure flat black (#000000) everywhere, on purpose, because the watch screen is black: no gradient, no glow, no floor, no cast shadow, no grid lines, no borders, no frames.
+- One subject per cell, centered, with wide empty black space around it. Nothing may touch or cross into another cell or the image edge.
+- No text, labels, numbers, signatures or watermarks anywhere. The names in capitals below are only labels for me: never draw them.
+- Every subject must read at thumbnail size: big simple shapes, few details, no hairlines.
+- The whole silhouette must be bright against the black: no black or very dark color on the outer edge of a subject. Any outline is a darker shade of the color it surrounds, never black. Dark colors only inside the body (eyes, mouth).
+- Same design, same colors, same line weight and the same flat front lighting in every cell.
+
+This sheet is two things the pet wears, each seen from directly BEHIND, as they look on a small round creature that is about as wide as it is tall and has its back to the viewer. Each is drawn ALONE, with no character: the game layers them onto the creature. Nothing on this sheet may be blue. If you drew the front views of this headband and cape earlier in this chat, or they are attached, these are the same two objects: same red, same clasp, same proportions. Make one wide image, 2048x1024, laid out as a grid of 2 columns by 1 row (2 cells). Left to right:
+(1) HEADBAND, from behind: a red (#E5484D) athletic headband as it looks on the back of a round head: a gently curved horizontal band, with its knot in the exact middle and two short tails hanging down from the knot. Only the band: no head.
+(2) CAPE, from behind: a short hero's cape seen from behind, hanging down a round character's back and covering it: narrow at the top where it gathers at the neck, spreading wider as it falls to a wavy hem, with three or four soft vertical folds. Red (#E5484D), a darker red in the folds. No clasp (it is on the front), no head, no body.
+```
+
+## 8. The wild lane's teeth (two follow-ups to the faces sheet)
+
+The faces are one sheet for the whole family, so the wild lane lost what made its face its
+own: Scamp's snaggle tooth, and the two fangs Bramble and Wildwood have in the lineup. These
+ask for the same twelve faces again with only the teeth added, so the cut and the anchor
+that exist work unchanged. Send 8.1 first; 8.2 is only needed once someone reaches
+evolution 2 in the wild lane.
+
+### 8.1 One snaggle tooth (Scamp)
+
+```
+The faces sheet is the design (the one you made earlier in this chat, or the one attached): twelve faces, each on a plain flat sky-blue disc, in a grid of 4 columns by 3 rows. Make that exact sheet again, the same size and layout, with ONE change and nothing else: every face gains one small white snaggle tooth. The tooth is a single short rounded white triangle that pokes UP from the lower lip, just to the right of the middle of the mouth, and overlaps the upper lip a little. It is the same size and in the same place relative to the mouth on every face.
+
+Everything else stays exactly as it is: the same discs, the same size and position of the eyes, the same blush, the same expressions in the same order, the same pure flat black background, no text. On the faces whose mouth is closed or a flat line, the tooth still shows, sitting on the line. On the faces whose mouth is wide open, the tooth stands on the lower edge of the open mouth. Nothing in a face may be blue, and the tooth has no black outline: if it needs an edge, use a light warm grey.
+```
+
+### 8.2 Two fangs (Bramble and Wildwood)
+
+```
+The faces sheet is the design (the one you made earlier in this chat, or the one attached): twelve faces, each on a plain flat sky-blue disc, in a grid of 4 columns by 3 rows. Make that exact sheet again, the same size and layout, with ONE change and nothing else: every face gains two small white fangs. Each fang is a short rounded white triangle that points DOWN from the upper lip, one near each corner of the mouth, the same size as each other. They are small and friendly, not fierce: about as long as the mouth is tall. They are the same size and in the same place relative to the mouth on every face.
+
+Everything else stays exactly as it is: the same discs, the same size and position of the eyes, the same blush, the same expressions in the same order, the same pure flat black background, no text. On the faces whose mouth is closed or a flat line, the fangs hang just below the line. On the faces whose mouth is wide open, the fangs hang from its upper edge. Nothing in a face may be blue, and the fangs have no black outline: if they need an edge, use a light warm grey.
 ```
 
 ## Round 1 (2026-11-10): the lineup, both painters
